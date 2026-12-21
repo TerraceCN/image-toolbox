@@ -1,0 +1,37 @@
+{
+  "name": "image-toolbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node offline.mjs",
+    "build:pages": "tsc --noEmit && vite build --base=/image-toolbox/ && node offline.mjs",
+    "test:pages": "node tests/pages.mjs",
+    "preview": "vite preview",
+    "test": "node tests/editor.mjs"
+  },
+  "dependencies": {
+    "@jsquash/avif": "^2.1.1",
+    "@jsquash/jpeg": "^1.6.0",
+    "@jsquash/png": "^3.1.1",
+    "@jsquash/webp": "^1.5.0",
+    "exifr": "^7.1.3",
+    "fflate": "^0.8.4",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.94.0",
+    "onnxruntime-web": "^1.31.1",
+    "piexifjs": "^1.0.6",
+    "protobufjs": "^7.6.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
