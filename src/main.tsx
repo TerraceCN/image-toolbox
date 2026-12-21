@@ -42,6 +42,8 @@ import {
 } from './model'
 import { Button, Properties, formats, type Tool } from './controls'
 import { Dialog, Models, Workflows, Picture, ExportPanel, download } from './dialogs'
+import { useModels } from './useModels'
+import { availability } from './modelFiles'
 import { RenderQueue } from './renderQueue'
 import Stage from './Stage'
 import './style.css'
@@ -55,6 +57,16 @@ const focusTool: Partial<Record<Kind, Tool>> = {
 }
 const fallback = { width: 1024, height: 1024, dpi: 96 }
 const today = () => new Date().toLocaleDateString('sv-SE')
+
+function brief(reason: string) {
+  if (reason === 'unreachable') return '处理失败，请检查图片编码或参数'
+  if (/WebGPU/.test(reason)) return reason.split('。')[0]
+  if (/^请先在属性面板/.test(reason)) return '请先选择素材图片'
+  if (/^尺寸超出/.test(reason)) return '图片尺寸超出限制'
+  if (/onnx|session|protobuf/i.test(reason)) return '模型加载失败，请核对文件版本'
+  const first = reason.split(/[。\n]/)[0]
+  return first.length > 32 ? first.slice(0, 31) + '…' : first
+}
 
 function App() {
   const folders = useFolders()
@@ -80,6 +92,20 @@ function App() {
   const [revision, refresh] = useState(0),
     [drag, highlight] = useState(false),
     [insert, position] = useState(0)
+  const managing = modal === 'models'
+  const { files, recheck } = useModels(nodes, managing)
+  const [running, setRunning] = useState<{ id: string; label: string }>()
+  const [failure, setFailure] = useState<{ id: string; reason: string; prefix: Step[] }>()
+  // Only one step can stop a sequential render. Partial views cannot clear a later failure.
+  useLayoutEffect(() => {
+    if (
+      failure?.prefix.some((prev, i) => {
+        const n = nodes[i]
+        return !n || prev.id !== n.id || prev.p !== n.p || prev.enabled !== n.enabled
+      })
+    )
+      setFailure(undefined)
+  }, [nodes, failure])
   const [ready, setReady] = useState(false)
   const input = useRef<HTMLInputElement>(null),
     queue = useRef(new RenderQueue()),
@@ -104,10 +130,14 @@ function App() {
   const open = () => input.current.click()
   function stop() {
     queue.current.stop()
+    setRunning(undefined)
     setBusy('')
   }
   function reset() {
     stop()
+    recheck()
+    fail('')
+    setFailure(undefined)
     refresh((i) => i + 1)
   }
   function cancel() {
@@ -122,6 +152,7 @@ function App() {
   function render(target: number, kind = 'preview', opts?: any) {
     if (!source) return
     fail('')
+    setRunning(undefined)
     setBusy('处理中')
     queue.current.submit({
       request: {
@@ -134,7 +165,9 @@ function App() {
       },
       view,
       receive(d, intermediate) {
+        if (d.modelsChanged) return recheck()
         if (d.status) {
+          setRunning(d.nodeId ? { id: d.nodeId, label: d.label } : undefined)
           setBusy(d.status)
           return
         }
@@ -144,7 +177,17 @@ function App() {
           show(d.bitmap)
           return
         }
-        if (!intermediate) setBusy('')
+        if (!intermediate) {
+          setBusy('')
+          setRunning(undefined)
+          if (d.modelIssue && availability(d.modelIssue, files).state === 'ready') recheck()
+          if (d.nodeId && d.error && !d.modelIssue) {
+            const i = nodes.findIndex((n) => n.id === d.nodeId)
+            if (i >= 0) setFailure({ id: d.nodeId, reason: d.reason, prefix: nodes.slice(0, i + 1) })
+          } else if (!d.error || d.modelIssue) {
+            setFailure((prev) => (prev && prev.prefix.length > target ? prev : undefined))
+          }
+        }
         if (d.error) {
           fail(d.error === 'unreachable' ? '处理失败，请检查图片编码和元数据是否完整。' : d.error)
           return
@@ -193,8 +236,8 @@ function App() {
       cancelledExport.current = false
       return
     }
-    if (source && ready && !exporting) render(end)
-  }, [source, ready, nodes, end, view, revision, exporting])
+    if (source && ready && !exporting && !managing) render(end)
+  }, [source, ready, nodes, end, view, revision, exporting, managing])
   useEffect(() => {
     list.current?.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' })
   }, [selected])
@@ -301,6 +344,8 @@ function App() {
       say('工作流已保存到本机。')
       return
     }
+    setFailure(undefined)
+    recheck()
     commit(f.nodes)
     select(f.nodes.at(-1)?.id || '')
     setView('final')
@@ -319,6 +364,8 @@ function App() {
       return
     }
     queue.current.changeSource(nodes)
+    setFailure(undefined)
+    recheck()
     edit.current.key = ''
     setBusy('正在解码')
     setTemporary(false)
@@ -573,12 +620,23 @@ function App() {
             )}
             {nodes.map((n, i) => {
               const Icon = icons[n.type]
+              const model =
+                n.enabled && (n.type === 'sam' || n.type === 'bria') ? availability(n.type, files) : undefined
+              const reason = n.enabled && failure?.id === n.id ? failure.reason : ''
+              const invalid = !!reason || model?.state === 'missing'
+              const waiting = n.type === 'sam' && !n.p.points?.length && !n.p.box
+              let status = model?.text
+              if (model?.state === 'ready' && waiting) status += ' · 等待点选'
+              if (model && !waiting && running?.id === n.id) status = running.label
+              if (reason) status = brief(reason)
               return (
                 <div
                   key={n.id}
+                  data-node-id={n.id}
+                  data-state={invalid ? 'error' : model?.state}
                   className={'node ' + (n.id === selected ? 'chosen ' : '') + (!n.enabled ? 'muted' : '')}
                   draggable
-                  onDragStart={(e) => e.dataTransfer.setData('application/x-step', String(i))}
+                  onDragStart={(e) => e.dataTransfer.setData('application/x-step', n.id)}
                   onDragOver={(e) => {
                     e.preventDefault()
                     if (e.dataTransfer.types.includes('application/x-step'))
@@ -590,14 +648,23 @@ function App() {
                     if (e.dataTransfer.types.includes('application/x-step')) {
                       e.stopPropagation()
                       e.preventDefault()
-                      move(+e.dataTransfer.getData('application/x-step'), i)
+                      const id = e.dataTransfer.getData('application/x-step')
+                      move(
+                        nodes.findIndex((item) => item.id === id),
+                        i,
+                      )
                     }
                   }}
                 >
                   <div className="row">
                     <GripVertical size={13} />
                     <code>{String(i + 1).padStart(2, '0')}</code>
-                    <button className="nodename" onClick={() => focus(n)}>
+                    <button
+                      className="nodename"
+                      title={n.name}
+                      aria-describedby={status ? 'state-' + n.id : undefined}
+                      onClick={() => focus(n)}
+                    >
                       <Icon size={16} />
                       <small>{n.name}</small>
                     </button>
@@ -620,6 +687,21 @@ function App() {
                       }}
                     />
                   </div>
+                  {status && (
+                    <div
+                      className="node-status"
+                      id={'state-' + n.id}
+                      title={reason || model?.missing?.join('、') || status}
+                    >
+                      {invalid && <AlertCircle size={13} />}
+                      <span>{status}</span>
+                      {model && model.state !== 'checking' && (invalid || model.state === 'unknown') && (
+                        <button aria-label={'管理模型 ' + n.name} onClick={() => setModal('models')}>
+                          管理
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {n.id === selected && !n.collapsed && actions}
                 </div>
               )
@@ -723,7 +805,7 @@ function App() {
           wide={modal === 'export'}
         >
           {modal === 'flows' && <Workflows flow={flow} load={load} warn={fail} close={close} />}
-          {modal === 'models' && <Models refresh={reset} warn={fail} />}
+          {modal === 'models' && <Models files={files} stop={stop} refresh={reset} warn={fail} />}
           {modal === 'mask' && <Picture blob={result?.blob} />}
           {modal === 'export' && (
             <ExportPanel

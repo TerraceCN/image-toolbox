@@ -525,6 +525,36 @@ aside {
 .chosen .row code {
   color: var(--blue);
 }
+.model-title,
+.node-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.node-status {
+  margin: 0 10px 6px 46px;
+  color: #bfccde;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.node-status button {
+  margin-left: auto;
+  min-height: 22px;
+  padding: 0 5px;
+  color: var(--blue);
+  background: #172534;
+}
+.node[data-state='unknown'] .node-status {
+  color: #ffd89a;
+}
+.node[data-state='error'] .nodename small,
+.node[data-state='error'] .nodename svg,
+.node[data-state='error'] .node-status {
+  color: #ffaaa6;
+}
+.node[data-state='error'] .nodename small {
+  font-weight: 600;
+}
 .muted .nodename,
 .muted .row code {
   opacity: 0.46;
@@ -831,7 +861,7 @@ dialog > .danger {
   .stack .title > svg,
   .stack .title > code,
   .row > svg,
-  .row .nodename svg,
+  .row code,
   .source code,
   .inspector .title > small {
     display: none;
@@ -853,9 +883,23 @@ dialog > .danger {
   .row button svg {
     width: 14px;
   }
-  .nodename small,
-  .row code {
+  .row .nodename {
+    gap: 4px;
+  }
+  .nodename small {
     font-size: 11px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .node-status {
+    margin: 0 5px 5px;
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 11px;
+  }
+  .node-status span {
+    flex: 1 1 68px;
   }
   .actions {
     display: grid;

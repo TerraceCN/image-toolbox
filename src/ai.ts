@@ -1,37 +1,40 @@
 import * as ort from 'onnxruntime-web/webgpu'
 import { get, set, localRoot } from './storage.ts'
+import { binaryResponse, modelURL } from './modelFiles'
 import { isBriaFP32, prepareBria } from './bria'
 import type { Raster, Mask } from '../wasm'
 
 const sessions = new Map<string, ort.InferenceSession>()
 ort.env.wasm.numThreads = 1
 ort.env.logLevel = 'error'
-async function resource(name: string, optional = false) {
+async function resource(name: string, cached: () => void, optional = false) {
   const local = await get<Blob>('model:' + name)
-  if (local) return new Uint8Array(await local.arrayBuffer())
+  if (local?.size && !local.type.includes('html')) return new Uint8Array(await local.arrayBuffer())
   if (!localRoot) {
     if (optional) return
     throw Error('缺少 ' + name + '。请在模型管理中导入授权的本地 ONNX 文件。')
   }
-  const r = await fetch(import.meta.env.BASE_URL + 'models/' + name).catch(() => null)
-  if (!r?.ok || r.headers.get('content-type')?.includes('text/html')) {
+  const r = await fetch(modelURL(name), { redirect: 'error' }).catch(() => null)
+  if (!r || !binaryResponse(r)) {
+    if (!optional && (!r || r.status >= 500)) throw Error('读取模型失败，请检查网络或挂载目录。')
     if (optional) return
     throw Error('缺少 ' + name + '。请在模型管理中导入授权的 ONNX 文件，或挂载 /models。')
   }
   const blob = await r.blob()
   try {
     await set('model:' + name, blob)
+    cached()
   } catch {
     console.warn('模型空间不足，本次仅从挂载目录读取')
   }
   return new Uint8Array(await blob.arrayBuffer())
 }
-async function session(name: string) {
+async function session(name: string, cached: () => void) {
   if (sessions.has(name)) return sessions.get(name)!
-  const model = await resource(name),
+  const model = await resource(name, cached),
     path = name + '_data'
   const bria = name === 'model.onnx' && (await isBriaFP32(model!)) ? prepareBria(model!) : undefined
-  const data = bria ? undefined : await resource(path, true)
+  const data = bria ? undefined : await resource(path, cached, name === 'model.onnx')
   const s = await ort.InferenceSession.create(bria?.bytes ?? model!, {
     executionProviders: bria ? [{ name: 'webgpu', forceCpuNodeNames: bria.forceCpuNodeNames }] : ['webgpu'],
     externalData: data ? [{ path, data }] : undefined,
@@ -70,17 +73,17 @@ export async function infer(
   f: Raster,
   p: Record<string, any>,
   progress: (s: string) => void,
+  cached: () => void,
 ): Promise<Mask> {
   if (!isSecureContext) throw Error('WebGPU 需要 HTTPS 或 localhost。')
   if (!(await (navigator as any).gpu?.requestAdapter()))
     throw Error('未检测到 WebGPU 适配器。请开启硬件加速并使用支持 WebGPU 的浏览器。')
-  progress('正在载入本地模型')
   const { width, height } = f
   let output: ort.Tensor,
     channel = 0
   if (kind === 'sam') {
-    const enc = await session('vision_encoder.onnx'),
-      dec = await session('prompt_encoder_mask_decoder.onnx')
+    const enc = await session('vision_encoder.onnx', cached),
+      dec = await session('prompt_encoder_mask_decoder.onnx', cached)
     if (last !== f) {
       progress('SAM 2.1 Tiny 正在提取特征')
       releaseImage()
@@ -110,7 +113,7 @@ export async function infer(
     channel = scores.indexOf(Math.max(...scores))
     output = r.pred_masks
   } else {
-    const model = await session('model.onnx')
+    const model = await session('model.onnx', cached)
     progress('BRIA RMBG-2.0 正在生成蒙版')
     const r = await model.run({ [model.inputNames[0]]: input(f) })
     output = r[model.outputNames[0]]

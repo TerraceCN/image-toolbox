@@ -82,8 +82,9 @@ export class RenderQueue {
         data.bitmap?.close()
         return
       }
-      if (data.status || data.decoded) {
-        task.receive(data, true)
+      if (data.status || data.decoded || data.modelsChanged) {
+        // Pending edits invalidate node progress. Source and storage notifications remain useful.
+        if (!data.status || !this.pending) task.receive(data, true)
         return
       }
       const next = this.pending

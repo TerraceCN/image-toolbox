@@ -201,15 +201,18 @@ try {
         ].map(([x, y]) => c.getContext('2d').getImageData(x, y, 1, 1).data[3]),
       )
       assert(alpha[0] > 230 && alpha[1] < 16)
+      await page.locator('.node[data-state=ready] .node-status').filter({ hasText: '已缓存' }).waitFor()
       console.log('PASS offline', kind, 'alpha', alpha)
     }
   }
   await browser.close()
-  const child = spawn(process.execPath, ['tests/preview-regression.mjs'], {
-    env: { ...process.env, CHANNEL: channel || '', URL: url },
-    stdio: 'inherit',
-  })
-  assert.equal((await once(child, 'exit'))[0], 0)
+  for (const script of ['tests/preview-regression.mjs', 'tests/node-status.mjs']) {
+    const child = spawn(process.execPath, [script], {
+      env: { ...process.env, CHANNEL: channel || '', URL: url },
+      stdio: 'inherit',
+    })
+    assert.equal((await once(child, 'exit'))[0], 0)
+  }
   assert.deepEqual(errors, [])
   console.log('PASS no out-of-scope, external, model or upload requests')
 } catch (error) {

@@ -1,4 +1,5 @@
 import { decode, apply, encode, alpha, writeMask, readMask, type Frame, type Assets } from '../wasm'
+import { availability, inspectFiles, required } from './modelFiles'
 import { get } from './storage.ts'
 import { resolve, type Size } from './model'
 import type { Job } from './renderQueue'
@@ -102,9 +103,11 @@ async function run(j: Job) {
   for (let index = start; index < end; index++) {
     const n = nodes[index]
     if (n.enabled) {
-      const p = resolve(n, f, file.name, j.date)
-      progress(index + 1 + ' / ' + end + '　' + n.name)
+      const nodeId = n.id
+      const nodeProgress = (status: string, label = '正在处理…') => report({ seq, status, nodeId, label })
+      nodeProgress(index + 1 + ' / ' + end + '　' + n.name)
       try {
+        const p = resolve(n, f, file.name, j.date)
         if (['resize', 'canvas', 'crop', 'dpi'].includes(n.type) && p.width != null) guard(p.width, p.height)
         if (n.type === 'rotate') {
           const a = (p.angle * Math.PI) / 180,
@@ -125,19 +128,34 @@ async function run(j: Job) {
         if ((p.mode === 'image' || p.kind === 'image') && !assets.image)
           throw Error('请先在属性面板选择一张素材图片。')
         if (n.type === 'mask' && p.maskId) assets.mask = await readMask(await asset(p.maskId))
-        const ai = n.type === 'bria' || n.type === 'sam'
+        const ai = n.type === 'bria' || n.type === 'sam' ? n.type : undefined
         if (ai && (n.type === 'bria' || p.box || p.points?.length)) {
+          // Never start a large transfer for a partial model.
+          nodeProgress('检查模型中…', '检查模型中…')
+          const state = availability(ai, await inspectFiles(required[ai]))
+          if (state.state !== 'ready') {
+            const reason = state.text + '　' + (state.missing ?? required[ai]).join('、')
+            report({
+              seq,
+              nodeId,
+              reason,
+              modelIssue: ai,
+              error: '第 ' + (index + 1) + ' 步「' + n.name + '」　' + reason,
+            })
+            return
+          }
+          nodeProgress('正在载入本地模型', '正在加载模型…')
           const { infer, releaseImage } = await import('./ai')
           releaseFeatures = releaseImage
-          assets.mask = await infer(n.type, f, p, progress)
+          assets.mask = await infer(n.type, f, p, nodeProgress, () => report({ seq, modelsChanged: true }))
         }
         f = await apply(f, ai ? 'mask' : n.type, p, assets)
         guard(f.width, f.height)
         retain(index, f, pinned)
       } catch (e) {
-        throw Error(
-          '第 ' + (index + 1) + ' 步「' + n.name + '」　' + (e instanceof Error ? e.message : String(e)),
-        )
+        const reason = e instanceof Error ? e.message : String(e)
+        report({ seq, nodeId, reason, error: '第 ' + (index + 1) + ' 步「' + n.name + '」　' + reason })
+        return
       }
     }
     known[index] = { spec: specs[index], stage: info(f) }

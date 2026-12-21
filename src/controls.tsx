@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { set } from './storage.ts'
 import {
+  SquareDashedMousePointer,
   Link,
   Unlink,
   RotateCcw,
@@ -496,7 +497,10 @@ export function Properties({
       {(t === 'sam' || t === 'bria') && (
         <>
           <div className="line">
-            <strong>{t === 'sam' ? 'SAM 2.1 Tiny' : 'BRIA RMBG-2.0'}</strong>
+            <strong className="model-title">
+              {t === 'sam' && <SquareDashedMousePointer size={16} />}
+              {t === 'sam' ? 'SAM 2.1 Tiny' : 'BRIA RMBG-2.0'}
+            </strong>
             <button onClick={models}>管理模型</button>
           </div>
           {t === 'sam' ? (

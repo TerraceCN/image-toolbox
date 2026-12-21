@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { get, set, del, keys, setMany, localRoot } from './storage.ts'
-import { X, Download, Save, Trash2, FolderOpen, Copy, RotateCw } from 'lucide-react'
+import { get, set, del, setMany, localRoot } from './storage.ts'
+import { modelNames, required } from './modelFiles'
+import { SquareDashedMousePointer, X, Download, Save, Trash2, FolderOpen, Copy, RotateCw } from 'lucide-react'
 import { Button, Color, Toggle, Num, Select, UploadFile } from './controls'
 import { pack, unpack, type Flow } from './model'
 export const download = (blob: Blob, name: string) => {
@@ -150,23 +151,24 @@ export function Workflows({ flow, load, warn, close }) {
     </div>
   )
 }
-const modelNames = [
-  'vision_encoder.onnx',
-  'vision_encoder.onnx_data',
-  'prompt_encoder_mask_decoder.onnx',
-  'prompt_encoder_mask_decoder.onnx_data',
-  'model.onnx',
-  'model.onnx_data',
-]
-export function Models({ refresh, warn }) {
-  const [cached, setCached] = useState<string[]>([]),
-    [gpu, say] = useState('正在检测 WebGPU')
-  const update = () =>
-    keys<string>().then((k) =>
-      setCached(k.filter((x) => typeof x === 'string' && x.startsWith('model:')).map((x) => x.slice(6))),
-    )
+export function Models({ files, stop, refresh, warn }) {
+  const [gpu, say] = useState('正在检测 WebGPU')
+  const [saving, setSaving] = useState(false)
+  const changeFiles = async (fn: () => Promise<void>) => {
+    if (saving) return
+    setSaving(true)
+    stop()
+    let error: string
+    try {
+      await fn()
+    } catch (e) {
+      error = '模型更新失败　' + e.message
+    }
+    refresh()
+    if (error) warn(error)
+    setSaving(false)
+  }
   useEffect(() => {
-    update()
     ;(async () => {
       try {
         const a = await (navigator as any).gpu?.requestAdapter()
@@ -184,7 +186,12 @@ export function Models({ refresh, warn }) {
   }, [])
   return (
     <div className="body">
-      <strong>{gpu}</strong>
+      <div className="model">
+        <strong>{gpu}</strong>
+        <Button icon={RotateCw} label="重新检查模型" disabled={saving} onClick={refresh}>
+          重新检查
+        </Button>
+      </div>
       <p>
         {localRoot
           ? '仅加载本地授权权重。首次使用会从同源 /models 目录读取并缓存，手动导入的文件优先。'
@@ -192,45 +199,48 @@ export function Models({ refresh, warn }) {
       </p>
       {modelNames.map((name, i) => (
         <React.Fragment key={name}>
-          {(i === 0 || i === 4) && (
-            <h4>{i === 0 ? 'SAM 2.1 Tiny · ONNX Community' : 'BRIA RMBG-2.0 · 需自行取得授权'}</h4>
+          {i === 0 && (
+            <h4 className="model-title">
+              <SquareDashedMousePointer size={16} />
+              SAM 2.1 Tiny · ONNX Community
+            </h4>
           )}
+          {i === required.sam.length && <h4>BRIA RMBG-2.0 · 需自行取得授权</h4>}
           <div className="model">
             <code>{name}</code>
-            {cached.includes(name) ? (
+            {files[name] === 'cached' ? (
               <Button
                 label={'移除缓存 ' + name}
                 icon={Trash2}
-                onClick={async () => {
-                  await del('model:' + name)
-                  await update()
-                  refresh()
-                }}
+                disabled={saving}
+                onClick={() => changeFiles(() => del('model:' + name))}
               >
                 已缓存
               </Button>
             ) : (
-              <small>{i === 5 ? '可选' : '未缓存'}</small>
+              <small>
+                {name === 'model.onnx_data' ? '可选 · ' : ''}
+                {{ mounted: '本机挂载', missing: '未导入', unknown: '状态未知' }[files[name]] || '检查中'}
+              </small>
             )}
           </div>
         </React.Fragment>
       ))}
-      <UploadFile
-        label="导入模型文件"
-        multiple
-        accept=".onnx,.onnx_data"
-        on={async (files: File[]) => {
-          try {
+      {saving ? (
+        <p>正在更新本机缓存…</p>
+      ) : (
+        <UploadFile
+          label="导入模型文件"
+          multiple
+          accept=".onnx,.onnx_data"
+          on={(files: File[]) => {
             if (files.some((f) => !modelNames.includes(f.name)))
-              throw Error('文件名不匹配，请按上方列表选择。')
-            await setMany(files.map((f) => ['model:' + f.name, f]))
-            await update()
-            refresh()
-          } catch (e) {
-            warn('导入失败　' + e.message)
-          }
-        }}
-      />
+              return warn('文件名不匹配，请按上方列表选择。')
+            if (files.some((f) => !f.size || f.type.includes('html'))) return warn('请选择非空模型文件。')
+            return changeFiles(() => setMany(files.map((f) => ['model:' + f.name, f])))
+          }}
+        />
+      )}
     </div>
   )
 }
