@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { get, set, del, keys, setMany } from './storage.ts'
+import { get, set, del, keys, setMany, localRoot } from './storage.ts'
 import { X, Download, Save, Trash2, FolderOpen, Copy, RotateCw } from 'lucide-react'
 import { Button, Color, Toggle, Num, Select, UploadFile } from './controls'
 import { pack, unpack, type Flow } from './model'
@@ -186,7 +186,7 @@ export function Models({ refresh, warn }) {
     <div className="body">
       <strong>{gpu}</strong>
       <p>
-        {import.meta.env.BASE_URL === '/'
+        {localRoot
           ? '仅加载本地授权权重。首次使用会从同源 /models 目录读取并缓存，手动导入的文件优先。'
           : '本站不提供权重。请选择已获授权的本地模型文件，文件仅保存在此浏览器中。'}
       </p>

@@ -4,26 +4,28 @@
 
 ## GitHub Pages 与子路径
 
-源码库为 `TerraceCN/image-toolbox`，保持私有。2026-12-21 申请创建 Pages 时，GitHub 返回 HTTP 422，提示 “Your current plan does not support GitHub Pages for this repository.” 当前没有已发布的 Pages 站点。下面的验证使用本地服务。
+公开仓库 `TerraceCN/image-toolbox` 的 Pages 自定义域为 `img-toolbox.terrace.ink`。站点在域名根路径提供服务，入口资源使用 `/assets/`，Service Worker 注册在 `/sw.js`，作用域为 `/`。
 
-在 Node 24、npm 和 Chrome 环境下运行以下命令。构建生成 `dist/`，测试启动临时回环服务器，严格限制路径为 `/image-toolbox/`，不提供模型、跨源隔离头或根目录回退。常规构建 `npm run build` 仍用于 Caddy 根路径。两个构建会分别重建同一个输出目录。
+在 Node 24、npm 和 Chrome 环境下运行以下命令。每次构建都会重建 `dist/`。Pages 测试启动临时回环服务器，分别限定在项目子路径和自定义域根路径，不提供模型、跨源隔离头或路径回退。两种 Pages 构建的缓存、模型与草稿按路径区分。常规 `npm run build` 保留本机 Caddy 根路径的存储名称和同源模型挂载能力。
 
 ```sh
 npm ci --no-audit --no-fund
 node tests/model.mjs
 npm run build:pages
 npm run test:pages
+npm run build:domain
+npm run test:domain
 # 可选，已授权的 SAM 四文件与 BRIA 单文件放入本机 models/ 后再运行
-LOCAL_MODELS="$PWD/models" LARGE=1 npm run test:pages
+LOCAL_MODELS="$PWD/models" LARGE=1 npm run test:domain
 ```
 
-启用支持私有仓库的 Pages 后，在仓库 Settings → Pages 中选择 GitHub Actions，再从 main 手动运行 Pages 工作流或推送新提交。以成功部署给出的 `page_url` 为准。`.github/workflows/pages.yml` 固定 Actions 提交和 Node 版本，构建仅可读源码，部署仅有 Pages 写入和 OIDC 权限。未启用 Pages 时，自动推送跳过任务以免消耗运行额度，手动触发仍可单独构建和测试。仅发布 `dist/`，不含源码映射、用户图片、模型或测试输出。公开网页的客户端脚本、字体、WASM 等都可下载。
+从 main 手动运行 Pages 工作流或推送新提交，先验证 `/image-toolbox/` 兼容性，再构建并验证根路径，只上传后者。请单独核对部署步骤、域名解析、HTTPS 和实际页面加载情况。`.github/workflows/pages.yml` 固定 Actions 提交和 Node 版本，构建仅可读源码，部署仅有 Pages 写入和 OIDC 权限。未启用 Pages 时，自动推送跳过任务以免消耗运行额度，手动触发仍可单独构建和测试。仅发布 `dist/`，不含源码映射、用户图片、模型或测试输出。公开网页的客户端脚本、字体、WASM 等都可下载。
 
 **在线使用 AI**　在支持 WebGPU 的浏览器打开 HTTPS 站点，点击「模型管理」→「导入模型文件」，选择下表对应的已授权文件，确认各项显示已缓存。Pages 版本不会访问模型目录或第三方模型仓库。模型存入浏览器 IndexedDB，页面刷新后仍能使用。要离线使用，请先等 Service Worker 安装完毕，导入各模型并试用一次，再断网刷新。新设备、不同来源或清理缓存后需重新导入。图片在本地处理。仅使用可信来源，路径区分存储名称以避免冲突，同一来源下的其他站点脚本仍具有该来源的访问能力。
 
 本轮在 Chrome 159 的独立浏览器上下文用合成图完成验证。
 
-- 子路径缓存 28 项，含 11 个 WASM、两套中文字体及许可。Service Worker 的作用域与更新清理都限于当前应用，保留了模拟的同源根站及其他项目缓存。未检测到越界请求、模型下载或图片上传。
+- 两种 Pages 路径各缓存 28 项，含 11 个 WASM、两套中文字体及许可。Service Worker 的作用域与更新清理都限于当前应用，保留了模拟的同源其他路径及本机缓存。未检测到越界请求、模型下载或图片上传。
 - 原图首帧、方向校正、迟到结果、取消重试、水印连续调参、PNG 与预览 RGB 一致性（含 4096 × 3072）、五种格式下载及断网刷新导出通过。常规测试通过占位文件检验导入与持久化，不执行 AI 推理。
 - 可选本机测试实际导入 SAM 和 BRIA，在断网后通过 Worker 加载推理代码及运行时，512 × 512 合成圆图中心与角落的 Alpha 均分别为 255 和 0。测试启动 Chrome 时加了 WebGPU 参数，不代表全部浏览器或真实照片效果。
 - 根路径通过独立 Docker/Caddy 容器的预览、五格式回读和离线导出验证。Rust 内核 31 项 Node 测试通过。发布内核源自 `2dea29b7`，仅重映射编译诊断中的本机路径，核验说明见 [WASM 文档](wasm/README.md)。打包时也将依赖的 PNG WASM 中的编译者目录等长替换，并检查静态文件类型、路径和来源映射。
@@ -99,7 +101,7 @@ SAM 来自 Hugging Face 的 `onnx-community/sam2.1-hiera-tiny-ONNX` 仓库 onnx 
 
 生产 Service Worker 缓存页面、脚本、字体和 WASM。首次完整加载且模型成功推理后，刷新可脱网编辑和导出，已缓存权重可脱网推理。隐私模式、配额不足或清理浏览器数据都可能导致缓存失效。浏览器存储按来源隔离，localhost 和 127.0.0.1 分开保存。
 
-Caddyfile 设置 WASM MIME、COOP/COEP 和同源 CSP。本机 localhost 或 127.0.0.1 可使用安全上下文。其他地址需配置带可信证书的 HTTPS 反向代理，保留跨源隔离头，保持资源和模型同源。Pages 使用项目子路径构建，推理采用单线程 WASM 配合 WebGPU，不依赖自定义隔离响应头。
+Caddyfile 设置 WASM MIME、COOP/COEP 和同源 CSP。本机 localhost 或 127.0.0.1 可使用安全上下文。其他地址需配置带可信证书的 HTTPS 反向代理，保留跨源隔离头，保持资源和模型同源。Pages 支持自定义域根路径和项目子路径构建，推理采用单线程 WASM 配合 WebGPU，不依赖自定义隔离响应头。
 
 ## 构建和验证
 

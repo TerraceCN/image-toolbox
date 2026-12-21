@@ -56,7 +56,11 @@ for (const file of readdirSync('dist/assets', { withFileTypes: true }).sort((a, 
   list.push(base + 'assets/' + name)
 }
 const version = hash.digest('hex').slice(0, 14)
-const prefix = base === '/' ? 'yingzhan-' : 'yingzhan-' + encodeURIComponent(base) + '-'
+// Keep the historic Caddy cache name. Pages always owns a path-specific namespace.
+const prefix =
+  base === '/' && !process.argv.includes('--pages')
+    ? 'yingzhan-'
+    : 'yingzhan-' + encodeURIComponent(base) + '-'
 writeFileSync(
   'dist/sw.js',
   `

@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 
-const base = '/image-toolbox/'
+const base = process.argv.includes('--root') ? '/' : '/image-toolbox/'
 const assets = readdirSync('dist/assets').map((name) => 'assets/' + name)
 const expected = ['', 'index.html', ...assets].map((name) => base + name)
 const allowed = new Set([...expected, base + 'sw.js'])
@@ -86,7 +86,8 @@ const save = async (format) => {
 try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(origin + '/seed')
-  const sibling = ['yingzhan-aaaaaaaaaaaaaa', 'yingzhan-%2Fother%2F-aaaaaaaaaaaaaa']
+  const otherBase = base === '/' ? '/image-toolbox/' : '/'
+  const sibling = ['yingzhan-aaaaaaaaaaaaaa', 'yingzhan-' + encodeURIComponent(otherBase) + '-aaaaaaaaaaaaaa']
   const prefix = 'yingzhan-' + encodeURIComponent(base) + '-'
   const old = prefix + 'aaaaaaaaaaaaaa'
   await page.evaluate(
@@ -101,6 +102,13 @@ try {
       errors.push(req.method() + ' ' + req.url())
   })
   await page.goto(url)
+  assert.equal(
+    await page
+      .locator('script[type="module"]')
+      .getAttribute('src')
+      .then((path) => path.startsWith(base + 'assets/')),
+    true,
+  )
   await page.waitForFunction(() => navigator.serviceWorker.controller)
   const state = await page.evaluate(async (prefix) => {
     const keys = await caches.keys()
@@ -203,7 +211,7 @@ try {
   })
   assert.equal((await once(child, 'exit'))[0], 0)
   assert.deepEqual(errors, [])
-  console.log('PASS no root, external, model or upload requests')
+  console.log('PASS no out-of-scope, external, model or upload requests')
 } catch (error) {
   if (!page.isClosed()) console.error((await page.locator('body').innerText()).slice(-350))
   console.error(errors)

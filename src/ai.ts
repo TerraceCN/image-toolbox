@@ -1,5 +1,5 @@
 import * as ort from 'onnxruntime-web/webgpu'
-import { get, set } from './storage.ts'
+import { get, set, localRoot } from './storage.ts'
 import { isBriaFP32, prepareBria } from './bria'
 import type { Raster, Mask } from '../wasm'
 
@@ -9,7 +9,7 @@ ort.env.logLevel = 'error'
 async function resource(name: string, optional = false) {
   const local = await get<Blob>('model:' + name)
   if (local) return new Uint8Array(await local.arrayBuffer())
-  if (import.meta.env.BASE_URL !== '/') {
+  if (!localRoot) {
     if (optional) return
     throw Error('缺少 ' + name + '。请在模型管理中导入授权的本地 ONNX 文件。')
   }

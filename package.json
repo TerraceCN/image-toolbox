@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node offline.mjs",
-    "build:pages": "tsc --noEmit && vite build --base=/image-toolbox/ && node offline.mjs",
+    "build:pages": "tsc --noEmit && vite build --mode pages --base=/image-toolbox/ && node offline.mjs --pages",
+    "build:domain": "tsc --noEmit && vite build --mode pages --base=/ && node offline.mjs --pages",
+    "test:domain": "node tests/pages.mjs --root",
     "test:pages": "node tests/pages.mjs",
     "preview": "vite preview",
     "test": "node tests/editor.mjs"
