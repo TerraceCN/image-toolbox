@@ -164,7 +164,7 @@ main {
   height: 100dvh;
   display: grid;
   grid-template-columns: 194px minmax(0, 1fr) 332px;
-  grid-template-rows: 54px minmax(0, 1fr) 26px;
+  grid-template-rows: 40px minmax(0, 1fr) 26px;
   grid-template-areas: 'head head head' 'nav workspace aside' 'foot foot foot';
 }
 header,
@@ -786,7 +786,7 @@ dialog > .danger {
 @media (max-width: 845px) {
   main {
     grid-template-columns: 1fr;
-    grid-template-rows: 47px 36px minmax(0, 1fr) 37dvh 23px;
+    grid-template-rows: 40px 36px minmax(0, 1fr) 37dvh 23px;
     grid-template-areas: 'head' 'nav' 'workspace' 'aside' 'foot';
   }
   header {
