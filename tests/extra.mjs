@@ -179,7 +179,7 @@ try {
   await click('添加缩放尺寸')
   await wait()
   await field('宽').fill('5400')
-  await page.locator('footer button').click({ timeout: 4000 })
+  await page.locator('footer .cancel').click({ timeout: 4000 })
   await page.locator('.bad').waitFor()
   assert((await page.locator('.bad').innerText()).includes('已取消'))
   await act('重试')

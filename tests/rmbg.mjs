@@ -120,7 +120,7 @@ async function run({ id, w, h, fg, bg }, offline) {
   await worker.evaluate(probe)
   const start = performance.now()
   await click('添加RMBG-2.0')
-  await page.locator('footer button,.bad').first().waitFor()
+  await page.locator('footer .cancel,.bad').first().waitFor()
   await ready()
   const elapsed = Math.round(performance.now() - start)
   const stats = await worker.evaluate(async () => {
@@ -228,7 +228,7 @@ try {
   await page.waitForFunction(
     () =>
       document.querySelector('canvas')?.width === 900 &&
-      document.querySelector('footer button')?.textContent.includes('原图预览'),
+      document.querySelector('footer .cancel')?.textContent.includes('原图预览'),
   )
   const corner = () =>
     page.locator('canvas').evaluate((c) => c.getContext('2d').getImageData(0, 0, 1, 1).data[3])

@@ -32,29 +32,30 @@ LOCAL_MODELS="$PWD/models" LARGE=1 npm run test:domain
 
 ## 本机启动
 
-2026-12-21 已在本机 Docker 启动 `image-toolbox-local`，浏览器打开 `http://127.0.0.1:8791/`。应用只绑定本机回环地址。若浏览器仍显示上版，请关闭旧页面后重新打开，或强制刷新。首次访问和首次模型推理时保持服务可用。
-
-在本目录运行以下命令可重建。若同名容器仍在运行，先执行 `docker stop image-toolbox-local`。当前容器用 `--rm` 运行，停止后可用同一条启动命令恢复。
+本机调试使用原生 Caddy 2、Node.js 24 和 npm。在项目根目录运行以下命令，访问 `http://127.0.0.1:8791/`。首次安装依赖执行 `npm ci`。已授权的模型可放在 `models/`，按文件名只读提供。修改前端后重新执行 `npm run build`。若浏览器仍显示上版，请关闭旧页面后重新打开。
 
 ```sh
-mkdir -p models
-docker build -t image-toolbox:local .
-docker run -d --rm --name image-toolbox-local -p 127.0.0.1:8791:80 \
-  -v "$PWD/models:/srv/models:ro" image-toolbox:local
-```
-
-开发与独立构建需要 Node.js 24 和 npm。依赖锁定在 `package-lock.json`。预编译 Rust 内核在 `wasm/image_core.wasm`，重编译说明见 `wasm/build.sh`。正常构建无需 Rust。项目不依赖其他工作区项目。
-
-```sh
-npm ci
-npm run dev
 npm run build
-npm run preview
+mkdir -p scratch
+awk '
+  /admin off/ { print; print " persist_config off"; next }
+  /^:80 / { print "http://127.0.0.1:8791 {"; print " bind 127.0.0.1"; next }
+  /root [*] \/srv/ {
+    print " root * dist"
+    print " @models path /models/model.onnx /models/model.onnx_data /models/vision_encoder.onnx /models/vision_encoder.onnx_data /models/prompt_encoder_mask_decoder.onnx /models/prompt_encoder_mask_decoder.onnx_data"
+    print " root @models ."
+    next
+  }
+  { print }
+' Caddyfile > scratch/Caddyfile.local
+caddy run --config scratch/Caddyfile.local --adapter caddyfile
 ```
 
-开发服务器直接读取项目的 `models/`。Vite preview 只提供 `dist/`，需在页面导入权重。正式镜像构建上下文排除了权重、测试样本和本机依赖。不要用 file:// 打开 HTML。
+本机配置继承原有响应头，关闭管理接口，仅绑定回环地址。切换到 Pages 构建前请停止以上前台进程，避免将其他版本的 `dist/` 用作本机预览。Docker 交付配置仍保留，镜像构建上下文排除权重、测试样本和本机依赖。依赖锁定在 `package-lock.json`。预编译 Rust 内核在 `wasm/image_core.wasm`，重编译说明见 `wasm/build.sh`。正常构建无需 Rust。
 
 ## 使用
+
+底栏最右侧的盾牌在打开图片前后都可用。鼠标悬停或按 Tab 聚焦可查看「本机处理，图片不会上传」，移开或失焦即收起。触屏轻点查看，再点一次或点外部收起。提示展开时，Esc 优先关闭提示。
 
 1. 点击打开、拖入一张静态图或粘贴剪贴板图片。切换文件沿用当前工作流。只会在内存中保留正在处理的原图，关闭页面后需重新选择原图。
 2. 左侧工具箱按用途分层。文件夹单击只切换展开，具体工具会追加一个独立节点。上下方向键在可用行之间移动，左右键收起、回到父级或展开，Enter 执行。窄屏通过顶栏下的工具箱打开同一棵树。展开状态保存在当前浏览器。
@@ -123,7 +124,7 @@ Caddyfile 设置 WASM MIME、COOP/COEP 和同源 CSP。本机 localhost 或 127.
 
 ## 构建和验证
 
-以下浏览器用例使用本机 Chrome 和 Playwright，需先启动上述 Caddy 容器。可用 URL 环境变量替换服务地址。图像由 tests/fixtures.mjs 在本地生成，不依赖用户照片。
+以下浏览器用例使用本机 Chrome 和 Playwright，需先启动上述原生 Caddy 服务。可用 URL 环境变量替换服务地址。图像由 tests/fixtures.mjs 在本地生成，不依赖用户照片。
 
 ```sh
 node tests/model.mjs

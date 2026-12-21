@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ZoomIn, ZoomOut, Maximize, Hand, FolderOpen, ShieldCheck } from 'lucide-react'
+import { ZoomIn, ZoomOut, Maximize, Hand, FolderOpen } from 'lucide-react'
 import { Button, fitRect, type Tool } from './controls'
 import type { Step, Params } from './model'
 
@@ -355,7 +355,7 @@ export default function Stage({
         )}
       </div>
       <div className="zoombar">
-        {bitmap ? (
+        {bitmap && (
           <>
             <Button
               label="平移 · 空格"
@@ -383,11 +383,6 @@ export default function Stage({
             <code>
               {w} × {h} px
             </code>
-          </>
-        ) : (
-          <>
-            <ShieldCheck size={14} />
-            本机处理，图片不会上传
           </>
         )}
       </div>

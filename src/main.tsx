@@ -28,6 +28,7 @@ import {
   PanelTopOpen,
   PanelBottomOpen,
   Check,
+  ShieldCheck,
 } from 'lucide-react'
 import {
   type Kind,
@@ -66,6 +67,54 @@ function brief(reason: string) {
   if (/onnx|session|protobuf/i.test(reason)) return '模型加载失败，请核对文件版本'
   const first = reason.split(/[。\n]/)[0]
   return first.length > 32 ? first.slice(0, 31) + '…' : first
+}
+
+function PrivacyHint() {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: PointerEvent) => {
+      if (!button.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation() // Close the hint before the editor handles Escape as cancel.
+        setOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', dismiss, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', dismiss, true)
+    }
+  }, [open])
+
+  return (
+    <div className="privacy">
+      <button
+        ref={button}
+        aria-label="图片隐私说明"
+        aria-describedby="privacy-tip"
+        aria-expanded={open}
+        aria-controls="privacy-tip"
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
+        onFocus={(e) => e.currentTarget.matches(':focus-visible') && setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === ' ') e.stopPropagation()
+        }}
+        onClick={() => setOpen((visible) => !visible)}
+      >
+        <ShieldCheck size={15} aria-hidden="true" />
+      </button>
+      <div role="tooltip" id="privacy-tip" hidden={!open}>
+        本机处理，图片不会上传
+      </div>
+    </div>
+  )
 }
 
 function App() {
@@ -763,15 +812,19 @@ function App() {
       <footer>
         <span className="light" />
         {busy ? (
-          <button onClick={cancel}>
-            {temporary && view !== 'original' ? '原图预览 · ' : ''}
-            {busy} · 取消
+          <button className="cancel" onClick={cancel}>
+            <span>
+              {temporary && view !== 'original' ? '原图预览 · ' : ''}
+              {busy}
+            </span>
+            · 取消
           </button>
         ) : (
           <span>{temporary ? '当前显示原图' : error ? '处理未完成' : bitmap ? '预览就绪' : '本地模式'}</span>
         )}
         <span className="grow" />
-        <span>{stats}</span>
+        <span className="cache">{stats}</span>
+        <PrivacyHint />
       </footer>
       {drag && <div className="drop">松开以打开图片</div>}
       {(error || note) && !modal && (

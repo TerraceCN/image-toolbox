@@ -650,6 +650,7 @@ aside {
 }
 footer {
   grid-area: foot;
+  min-width: 0;
   font-size: 11px;
   padding: 0 14px;
   gap: 8px;
@@ -660,6 +661,52 @@ footer button {
   padding: 1px 5px;
   min-height: 22px;
   color: var(--blue);
+}
+footer .cancel {
+  flex-shrink: 1;
+  gap: 3px;
+}
+.cancel span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cache,
+.light,
+.privacy {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.privacy {
+  position: relative;
+  display: flex;
+}
+.privacy button {
+  width: 28px;
+  padding: 0;
+  color: inherit;
+}
+.privacy button[aria-expanded='true'] {
+  color: var(--blue);
+  background: #414752;
+}
+.privacy button[aria-expanded='false']:hover {
+  background: transparent;
+}
+#privacy-tip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  white-space: normal;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raised);
+  box-shadow: 0 3px 12px #0005;
+  color: #eef2f6;
+  font-size: 12px;
+  pointer-events: none;
 }
 .light {
   width: 6px;
@@ -813,6 +860,10 @@ dialog > .danger {
   }
   nav {
     display: none;
+  }
+  footer {
+    padding-inline: 8px;
+    gap: 5px;
   }
   .mobileTools {
     grid-area: nav;
