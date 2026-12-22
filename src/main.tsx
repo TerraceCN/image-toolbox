@@ -41,7 +41,7 @@ import {
   clearSelections,
   autoTile,
 } from './model'
-import { Button, Properties, formats, type Tool } from './controls'
+import { Button, Properties, ImagePicker, type Tool } from './controls'
 import { Dialog, Workflows, Picture, ExportPanel, download } from './dialogs'
 import { Models } from './Models'
 import { useModels } from './useModels'
@@ -453,7 +453,8 @@ function App() {
   }
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
-      if (modal || /INPUT|TEXTAREA/.test((e.target as HTMLElement)?.tagName)) return
+      if (modal || (e.target instanceof Element && e.target.matches('input:not([type=file]),textarea')))
+        return
       const files = Array.from(e.clipboardData.files)
       if (files.length) {
         e.preventDefault()
@@ -461,7 +462,11 @@ function App() {
       }
     }
     const key = (e: KeyboardEvent) => {
-      if (modal || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName)) return
+      if (
+        modal ||
+        (e.target instanceof Element && e.target.matches('input:not([type=file]),textarea,select'))
+      )
+        return
       const k = e.key.toLowerCase()
       if (e.metaKey || e.ctrlKey) {
         const map = {
@@ -565,20 +570,7 @@ function App() {
           <h1>影栈</h1>
         </div>
         <i />
-        <input
-          ref={input}
-          type="file"
-          accept={formats}
-          aria-label="打开文件"
-          hidden
-          onChange={(e) => {
-            if (e.target.files.length) openFile(Array.from(e.target.files))
-            e.target.value = ''
-          }}
-        />
-        <Button icon={FolderOpen} label="打开图片" onClick={open}>
-          <span>打开</span>
-        </Button>
+        <ImagePicker inputRef={input} onOpen={openFile} />
         <Button icon={Workflow} label="工作流" onClick={() => setModal('flows')}>
           <span>工作流</span>
         </Button>
@@ -634,6 +626,7 @@ function App() {
         activate={activate}
         brush={brush}
         open={open}
+        openFile={openFile}
         view={view}
         setView={setView}
       />

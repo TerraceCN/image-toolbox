@@ -9,6 +9,7 @@ import {
   FlipHorizontal,
   FlipVertical,
   Upload,
+  FolderOpen,
   X,
   Trash2,
   Plus,
@@ -149,6 +150,36 @@ export function UploadFile({ label, accept, on, multiple = false, className = ''
   )
 }
 export const formats = '.jpeg,.jpg,.png,.avif,.bmp,.webp'
+
+// The browser receives pointer and keyboard activation on the file input itself.
+export function ImagePicker({
+  primary = false,
+  inputRef,
+  onOpen,
+}: {
+  primary?: boolean
+  inputRef?: React.Ref<HTMLInputElement>
+  onOpen: (files: File[]) => void
+}) {
+  return (
+    <span className={'upload image-picker' + (primary ? ' primary' : '')}>
+      <FolderOpen size={16} aria-hidden="true" />
+      <span aria-hidden="true">{primary ? '选择图片' : '打开'}</span>
+      <input
+        ref={inputRef}
+        type="file"
+        aria-label={primary ? '选择图片' : '打开文件'}
+        title={primary ? '选择图片' : '打开图片'}
+        accept={formats}
+        onChange={(e) => {
+          const files = Array.from(e.currentTarget.files || [])
+          e.currentTarget.value = ''
+          if (files.length) onOpen(files)
+        }}
+      />
+    </span>
+  )
+}
 export function fitRect(p: Params, w: number, h: number) {
   const ratio = p.ratio && p.ratio !== '自由' ? p.ratio.split(':').reduce((a, b) => +a / +b) : 0
   let width = Math.min(w, Math.max(1, p.width)),

@@ -1,3 +1,4 @@
+import { checkImagePickers } from './open-image.mjs'
 import { guardLoopback, loopbackArgs } from './loopback.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -132,6 +133,7 @@ try {
     assert.equal(mime, types[extname(path)] || 'text/html')
   }
   console.log('PASS', browser.version(), state.scope, state.files.length, 'cached, sibling caches retained')
+  await checkImagePickers(page)
   await open()
   await click('添加文字水印')
   await field('水印文字').fill('测试 影栈')

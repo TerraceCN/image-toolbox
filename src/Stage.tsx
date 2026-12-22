@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ZoomIn, ZoomOut, Maximize, Hand, FolderOpen } from 'lucide-react'
-import { Button, fitRect, type Tool } from './controls'
+import { ZoomIn, ZoomOut, Maximize, Hand } from 'lucide-react'
+import { Button, ImagePicker, fitRect, type Tool } from './controls'
 import type { Step, Params } from './model'
 
 type Point = [number, number]
@@ -12,6 +12,7 @@ type Props = {
   activate: (t: Tool) => void
   brush: number
   open: () => void
+  openFile: (files: File[]) => void
   view: string
   setView: (v: string) => void
   source: string
@@ -37,6 +38,7 @@ export default function Stage({
   activate,
   brush,
   open,
+  openFile,
   view,
   setView,
   source,
@@ -238,7 +240,7 @@ export default function Stage({
           <div
             className="dropzone"
             onDoubleClick={(e) => {
-              if (!(e.target as Element).closest('button')) open()
+              if (!(e.target as Element).closest('.image-picker')) open()
             }}
           >
             <svg
@@ -260,9 +262,7 @@ export default function Stage({
             </svg>
             <h2>拖入一张图片</h2>
             <p>或从剪贴板粘贴，支持 JPEG、PNG、WebP、AVIF、BMP</p>
-            <Button icon={FolderOpen} label="选择图片" className="primary" onClick={open}>
-              选择图片
-            </Button>
+            <ImagePicker primary onOpen={openFile} />
           </div>
         ) : (
           <div

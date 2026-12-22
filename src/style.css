@@ -113,13 +113,15 @@ textarea:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
-button.primary {
+button.primary,
+.image-picker.primary {
   color: #152136;
   background: var(--blue);
   font-weight: 600;
   padding-inline: 16px;
 }
-.primary:enabled:hover {
+.primary:enabled:hover,
+.image-picker.primary:hover {
   background: var(--blue);
   filter: brightness(1.1);
 }
@@ -226,6 +228,7 @@ h1 {
   color: var(--muted);
   margin: 0 16px;
 }
+header .image-picker:not(:hover),
 header button:not(.primary),
 .title button,
 .actions button,
@@ -374,6 +377,26 @@ dialog .tools button {
   position: absolute;
   inset: 0;
 }
+.image-picker {
+  position: relative;
+}
+.image-picker input {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.image-picker input::file-selector-button {
+  cursor: pointer;
+}
+.image-picker:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 .dropzone {
   padding: 38px 14px;
   max-width: 480px;
@@ -389,7 +412,7 @@ dialog .tools button {
   font-size: 19px;
   margin: 12px 0 6px;
 }
-.dropzone button {
+.dropzone .image-picker {
   margin-top: 22px;
   min-height: 36px;
   padding: 6px 22px;
@@ -850,11 +873,13 @@ dialog > .danger {
   header i,
   .filename,
   header button span,
+  header .image-picker > span,
   .key,
   h1 {
     display: none;
   }
-  header button {
+  header button,
+  header .image-picker {
     min-width: 34px;
     padding: 5px;
   }
@@ -1003,7 +1028,7 @@ dialog > .danger {
     padding: 10px;
     border: none;
   }
-  .dropzone svg:not(button svg) {
+  .dropzone > svg {
     height: 50px;
   }
   .dropzone h2 {
@@ -1013,7 +1038,7 @@ dialog > .danger {
   .dropzone p {
     font-size: 10px;
   }
-  .dropzone button {
+  .dropzone .image-picker {
     margin-top: 10px;
   }
   .export {

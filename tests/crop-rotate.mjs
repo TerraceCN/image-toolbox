@@ -1,3 +1,4 @@
+import { deliverImage } from './open-image.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
@@ -102,9 +103,7 @@ try {
       assert.equal(bad + badIn, 0, 'outside mask or clear interior mismatched')
     }
     await page.goto(url)
-    const chooser = page.waitForEvent('filechooser')
-    await click('选择图片')
-    await (await chooser).setFiles({ name: 'portrait.png', mimeType: 'image/png', buffer })
+    await deliverImage(page, 'drop', 'portrait.png', buffer)
     await art.waitFor()
     await ready()
     await click('添加节点')
