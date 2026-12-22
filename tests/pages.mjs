@@ -144,11 +144,27 @@ try {
   await click('添加RMBG-2.0')
   await page
     .locator('.bad')
-    .filter({ hasText: /model.onnx|WebGPU/ })
+    .filter({ hasText: /model_fp16\.onnx|WebGPU/ })
     .waitFor()
   await click('删除节点')
   await ready()
   await click('模型管理')
+  await field('下载 SAM 2.1 Tiny FP16').waitFor()
+  const bria = page.locator('[data-model=bria]')
+  assert.match(await bria.innerText(), /CC BY-NC 4.0/)
+  assert.match(await bria.innerText(), /仅限非商业用途/)
+  assert.equal(await bria.getByRole('button', { name: /下载/ }).count(), 0)
+  for (const name of ['SAM 2.1 Tiny', 'RMBG-2.0'])
+    assert.equal(await field(name + ' 精度').inputValue(), 'auto')
+  await click('重新检查模型')
+  await field('导入模型文件').setInputFiles({
+    name: 'model_fp16.onnx',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('truncated'),
+  })
+  await page.locator('.model-notice[role=alert]').filter({ hasText: '长度校验失败' }).waitFor()
+  assert.equal(await field('移除缓存 model_fp16.onnx').count(), 0)
+  console.log('PASS SAM opt-in only, local BRIA, license, auto precision and invalid import rejected')
   const names = [
     'vision_encoder.onnx',
     'vision_encoder.onnx_data',
@@ -161,14 +177,14 @@ try {
       ? names.map((name) => resolve(models, name))
       : { name: names[0], mimeType: 'application/octet-stream', buffer: Buffer.from('local import check') },
   )
-  await field('移除缓存 ' + (models ? 'model.onnx' : names[0])).waitFor()
+  await field('移除缓存 ' + (models ? 'model.onnx' : names[0])).waitFor({ state: 'attached' })
   await click('关闭')
   await page.waitForTimeout(350)
   await context.setOffline(true)
   assert((await page.reload()).fromServiceWorker())
   await open()
   await click('模型管理')
-  await field('移除缓存 ' + names[0]).waitFor()
+  await field('移除缓存 ' + names[0]).waitFor({ state: 'attached' })
   await click('关闭')
   await click('添加文字水印')
   await ready()

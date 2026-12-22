@@ -45,7 +45,9 @@ const samples = [
       </g><use href="#ear" transform="translate(800 0) scale(-1 1)"/>`,
   },
 ]
-const host = 'http://127.0.0.1:8791'
+const host = process.env.RMBG_PAGES ? 'https://img-toolbox.terrace.ink' : 'http://127.0.0.1:8791'
+const outputDir = 'out/model-manager/' + (process.env.RMBG_PAGES ? 'live' : 'local') + '/'
+const manual = !!process.env.RMBG_PAGES || !!process.env.RMBG_IMPORT
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--enable-unsafe-webgpu'] })
 const context = await browser.newContext({ viewport: { width: 1440, height: 920 } })
 const page = await context.newPage()
@@ -58,8 +60,16 @@ const ready = async () => {
 const requests = [],
   errors = []
 context.on('request', (r) => {
+  if (
+    process.env.RMBG_PAGES &&
+    (r.url().startsWith(host + '/cdn-cgi/') || r.url().startsWith('https://static.cloudflareinsights.com/'))
+  ) {
+    console.log('edge', r.method(), new URL(r.url()).pathname.slice(0, 32))
+    return
+  }
+  if (!['GET', 'HEAD'].includes(r.method())) errors.push(r.method())
   if (r.url().startsWith('http') && !r.url().startsWith(host + '/')) errors.push(r.url())
-  if (r.url().includes('/models/')) requests.push(r.url())
+  if (r.url().includes('/models/')) requests.push(r.method() + ' ' + r.url())
 })
 page.on('response', (r) => {
   if (r.url().includes('/models/')) console.log('response', r.status(), r.url())
@@ -132,8 +142,8 @@ async function run({ id, w, h, fg, bg }, offline) {
     stats.dispatches > 0 && stats.submits > 0 && stats.devices.some((d) => d.vendor && !d.isFallbackAdapter),
   )
   await page.mouse.move(0, 0)
-  await page.screenshot({ path: 'out/rmbg-' + id + '-editor.png' })
-  const output = 'out/rmbg-' + id + '.png'
+  await page.screenshot({ path: outputDir + 'rmbg-' + id + '-editor.png' })
+  const output = outputDir + 'rmbg-' + id + '.png'
   const begin = performance.now()
   await click('导出图片')
   await page.getByLabel('格式', { exact: true }).selectOption('png')
@@ -173,7 +183,7 @@ async function run({ id, w, h, fg, bg }, offline) {
 }
 
 try {
-  await mkdir('out', { recursive: true })
+  await mkdir(outputDir, { recursive: true })
   await mkdir('scratch', { recursive: true })
   for (const { id, w, h, svg } of samples) {
     await sharp(
@@ -186,26 +196,48 @@ try {
   await page.goto(host)
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.waitForFunction(() => navigator.serviceWorker.controller)
+  console.log(
+    host,
+    await page.locator('script[type=module]').getAttribute('src'),
+    await page.evaluate(() => caches.keys()),
+  )
+  if (manual) {
+    await click('模型管理')
+    const card = page.locator('[data-model=bria]')
+    assert.match(await card.innerText(), /BRIA AI · 仅限非商业用途/)
+    assert.equal(await card.getByRole('button', { name: /下载/ }).count(), 0)
+    await page.getByLabel('导入模型文件').setInputFiles('models/model_fp16.onnx')
+    await card.locator('summary').filter({ hasText: 'FP16 · 已缓存' }).waitFor()
+    console.log('PASS authorized manual import')
+    await click('关闭')
+  }
   await run(samples[0], false)
+  if (manual)
+    assert.deepEqual(
+      requests.filter((r) => r.startsWith('GET ')),
+      [],
+    )
   const bytes = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const r = indexedDB.open('keyval-store')
+      const r = indexedDB.open(location.protocol === 'https:' ? 'yingzhan:/' : 'keyval-store')
       r.onsuccess = () => resolve(r.result)
       r.onerror = () => reject(r.error)
     })
-    const r = db.transaction('keyval').objectStore('keyval').get('model:model.onnx')
+    const r = db.transaction('keyval').objectStore('keyval').get('model:model_fp16.onnx')
     return new Promise((resolve, reject) => {
       r.onsuccess = () => resolve(r.result?.size)
       r.onerror = () => reject(r.error)
     })
   })
   console.log('IndexedDB model bytes', bytes)
-  assert.equal(bytes, 1024331469)
+  assert.equal(bytes, 513576499)
   await click('模型管理')
-  await page.getByLabel('移除缓存 model.onnx', { exact: true }).waitFor()
-  await page.screenshot({ path: 'out/rmbg-cache.png' })
+  await page.locator('[data-model=bria] summary').click()
+  await page.getByLabel('移除缓存 model_fp16.onnx', { exact: true }).waitFor()
+  await page.screenshot({ path: outputDir + 'rmbg-cache.png' })
   await click('关闭')
   await click('删除节点')
+  await ready()
   await page.waitForTimeout(400)
   requests.length = 0
   await context.setOffline(true)
@@ -234,7 +266,7 @@ try {
     page.locator('canvas').evaluate((c) => c.getContext('2d').getImageData(0, 0, 1, 1).data[3])
   assert.equal(await corner(), 255)
   await page.mouse.move(0, 0)
-  await page.screenshot({ path: 'out/rmbg-first.png' })
+  await page.screenshot({ path: outputDir + 'rmbg-first.png' })
   await click('原图')
   await ready()
   assert.equal(await corner(), 255)
@@ -242,7 +274,7 @@ try {
   await ready()
   assert.equal(await corner(), 0)
   await page.mouse.move(0, 0)
-  await page.screenshot({ path: 'out/rmbg-finished.png' })
+  await page.screenshot({ path: outputDir + 'rmbg-finished.png' })
   const switched = await calls()
   assert.equal(switched.runs - before.runs, 1)
   assert.equal(switched.decodes - before.decodes, 1)
@@ -254,14 +286,18 @@ try {
   await click('导出图片')
   const download = page.waitForEvent('download')
   await click('下载图片')
-  await (await download).saveAs('out/rmbg-marked.png')
+  await (await download).saveAs(outputDir + 'rmbg-marked.png')
   await click('关闭')
   await ready()
   const marked = await calls()
   assert.deepEqual(marked, switched)
-  const { data, info } = await sharp('out/rmbg-marked.png').raw().toBuffer({ resolveWithObject: true })
+  const { data, info } = await sharp(outputDir + 'rmbg-marked.png')
+    .raw()
+    .toBuffer({ resolveWithObject: true })
   assert.deepEqual([info.width, info.height, info.channels], [900, 700, 4])
-  const original = await sharp('out/rmbg-mug.png').raw().toBuffer()
+  const original = await sharp(outputDir + 'rmbg-mug.png')
+    .raw()
+    .toBuffer()
   assert(!original.equals(data))
   assert(data.some((v, i) => i % 4 === 3 && v === 0))
   console.log('PASS · same worker offline swap, manual original, cached result and downstream export', {

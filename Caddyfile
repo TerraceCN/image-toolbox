@@ -10,7 +10,7 @@
   Cross-Origin-Resource-Policy same-origin
   X-Content-Type-Options nosniff
   Referrer-Policy no-referrer
-  Content-Security-Policy "default-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; font-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
+  Content-Security-Policy "default-src 'self'; connect-src 'self' blob: https://img-toolbox-cdn.terrace.ink; img-src 'self' data: blob:; font-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
  }
  @wasm path *.wasm
  header @wasm Content-Type application/wasm

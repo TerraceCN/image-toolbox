@@ -21,7 +21,7 @@ LOCAL_MODELS="$PWD/models" LARGE=1 npm run test:domain
 
 从 main 手动运行 Pages 工作流或推送新提交，先验证 `/image-toolbox/` 兼容性，再构建并验证根路径，只上传后者。请单独核对部署步骤、域名解析、HTTPS 和实际页面加载情况。`.github/workflows/pages.yml` 固定 Actions 提交和 Node 版本，构建仅可读源码，部署仅有 Pages 写入和 OIDC 权限。未启用 Pages 时，自动推送跳过任务以免消耗运行额度，手动触发仍可单独构建和测试。仅发布 `dist/`，不含源码映射、用户图片、模型或测试输出。公开网页的客户端脚本、字体、WASM 等都可下载。
 
-**在线使用 AI**　在支持 WebGPU 的浏览器打开 HTTPS 站点，点击「模型管理」→「导入模型文件」，选择下表对应的已授权文件，确认各项显示已缓存。Pages 版本不会访问模型目录或第三方模型仓库。模型存入浏览器 IndexedDB，页面刷新后仍能使用。要离线使用，请先等 Service Worker 安装完毕，导入各模型并试用一次，再断网刷新。新设备、不同来源或清理缓存后需重新导入。图片在本地处理。仅使用可信来源，路径区分存储名称以避免冲突，同一来源下的其他站点脚本仍具有该来源的访问能力。
+在支持 WebGPU 的浏览器打开 HTTPS 站点，从「模型管理」按需下载 SAM 或导入已获授权的本地文件。RMBG 只支持本地模型。Pages 不探测挂载目录。离线使用前，等待页面缓存安装完成并试用模型，确认显示「已缓存」。同一来源的不同应用路径有独立的存储名称，但同源脚本仍具有访问该来源的权限。
 
 本轮在 Chrome 159 的独立浏览器上下文用合成图完成验证。
 
@@ -42,7 +42,7 @@ awk '
   /^:80 / { print "http://127.0.0.1:8791 {"; print " bind 127.0.0.1"; next }
   /root [*] \/srv/ {
     print " root * dist"
-    print " @models path /models/model.onnx /models/model.onnx_data /models/vision_encoder.onnx /models/vision_encoder.onnx_data /models/prompt_encoder_mask_decoder.onnx /models/prompt_encoder_mask_decoder.onnx_data"
+    print " @models path /models/model_fp16.onnx /models/vision_encoder_fp16.onnx /models/vision_encoder_fp16.onnx_data /models/prompt_encoder_mask_decoder_fp16.onnx /models/prompt_encoder_mask_decoder_fp16.onnx_data /models/model.onnx /models/model.onnx_data /models/vision_encoder.onnx /models/vision_encoder.onnx_data /models/prompt_encoder_mask_decoder.onnx /models/prompt_encoder_mask_decoder.onnx_data"
     print " root @models ."
     next
   }
@@ -109,18 +109,35 @@ LOCAL_MODELS="$PWD/models" SHOTS=out/node-status/check node tests/node-status.mj
 
 ## 模型与离线
 
-只从本地导入或同源只读挂载读取。模型管理中可一次导入多个权重文件，名称须匹配下表。已缓存文件优先于挂载目录，更换版本时请一起更新相关文件。只导入可信且获授权的模型。运行时不会向模型仓库请求图片或下载权重。
+两个模型独立选择精度，默认「自动」优先整套 FP16。缺件时，只有完整 FP32 套件才能回退。也可以指定精度，指定后不自动回退。精度选择保存在当前浏览器的站点和应用路径下，模型与草稿仍沿用原来的 IndexedDB 和文件键。切换精度、更新缓存或重新检查会重建推理 Worker，避免沿用旧会话或选区特征。
 
-| 模型 | 本地文件与验证状态 |
-| --- | --- |
-| SAM 2.1 Tiny | `vision_encoder.onnx`、`vision_encoder.onnx_data`、`prompt_encoder_mask_decoder.onnx`、`prompt_encoder_mask_decoder.onnx_data`。本机可放入 `models/`，不进镜像或版本控制。真实正负点和框选已验证。 |
-| BRIA RMBG-2.0 | 本机通过只读挂载使用官方 fp32 单文件 `model.onnx`，不需外部数据。其他版本若有外部数据需同时准备 `model.onnx_data`。权重不随应用或镜像分发。 |
+| 模型 | 默认 FP16 | 兼容 FP32 |
+| --- | --- | --- |
+| SAM 2.1 Tiny | `vision_encoder_fp16.onnx`、`vision_encoder_fp16.onnx_data`、`prompt_encoder_mask_decoder_fp16.onnx`、`prompt_encoder_mask_decoder_fp16.onnx_data`，合计 78,004,244 字节 | `vision_encoder.onnx`、`vision_encoder.onnx_data`、`prompt_encoder_mask_decoder.onnx`、`prompt_encoder_mask_decoder.onnx_data` |
+| BRIA RMBG-2.0 | `model_fp16.onnx`，513,576,499 字节 | `model.onnx`，官方单文件无需其他文件。使用带外部参数的旧版时需同时导入配套的 `model.onnx_data` |
 
-SAM 来自 Hugging Face 的 `onnx-community/sam2.1-hiera-tiny-ONNX` 仓库 onnx 子目录，核对版本 `b9034919d2d898944252ac8984061e0efa48ed21`。BRIA 仅支持自行取得授权的 `briaai/RMBG-2.0` ONNX 文件。两种推理使用 ORT WebGPU 执行提供程序，部分图运算如形状计算可由 ORT 在 CPU 执行。缺 WebGPU 时提示硬件或安全上下文限制。
+- [SAM ONNX 来源](https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/tree/b9034919d2d898944252ac8984061e0efa48ed21/onnx) 为 ONNX Community 转换的 Meta SAM 2.1 Tiny，采用 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)。仅点击 SAM 的「下载模型」「重新下载」或「重试下载」才会向 `https://img-toolbox-cdn.terrace.ink/sam-b9034919-fp16/` 请求四个原始文件。应用不发送登录凭据或来源页面地址。打开页面、检查模型、推理和离线重载均不会请求镜像。
+- [BRIA AI 的 RMBG-2.0](https://huggingface.co/briaai/RMBG-2.0) 采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，仅限非商业用途，商业使用须另获 BRIA 授权。请向上游申请访问并遵守其条款。FP16 对应版本 `6a88d6a65119856a743be87ec1e6bee6f08e1f93`。应用仅支持授权本地导入、本机只读挂载或已有缓存，不提供该模型的公网下载。
+- 手动导入支持一次选择多个文件。仅导入来源可信、版本一致、名称与上表一致的文件。FP16 每个文件按 [内置清单](src/modelCatalog.ts) 校验字节长度与 SHA-256，导入和下载在整批验证成功后用一个 IndexedDB 事务提交。关闭窗口或取消下载、校验失败、空间不足均保留原有缓存。失败后可重试或补充导入。旧版 FP32 允许不同发行版本，保留原文件名及非空检查，兼容性需实际加载验证。
+- 同精度的浏览器缓存优先于本机挂载。推理首次读取 FP16 时会复核摘要，错误时可重新获取文件，或移除损坏的缓存再检查挂载。RMBG 官方图的兼容处理只修改推理内存中的副本。两个模型均需要 WebGPU，部分运算可由 ONNX Runtime 在 CPU 上执行。浏览器需要为权重、推理图和中间数据预留足够内存。
 
 生产 Service Worker 缓存页面、脚本、字体和 WASM。首次完整加载且模型成功推理后，刷新可脱网编辑和导出，已缓存权重可脱网推理。隐私模式、配额不足或清理浏览器数据都可能导致缓存失效。浏览器存储按来源隔离，localhost 和 127.0.0.1 分开保存。
 
-Caddyfile 设置 WASM MIME、COOP/COEP 和同源 CSP。本机 localhost 或 127.0.0.1 可使用安全上下文。其他地址需配置带可信证书的 HTTPS 反向代理，保留跨源隔离头，保持资源和模型同源。Pages 支持自定义域根路径和项目子路径构建，推理采用单线程 WASM 配合 WebGPU，不依赖自定义隔离响应头。
+Caddyfile 设置 WASM MIME、COOP/COEP，CSP 仅为模型下载额外允许 SAM 镜像连接。本机 localhost 或 127.0.0.1 可使用安全上下文。其他地址需配置带可信证书的 HTTPS 反向代理，保留跨源隔离头，保持资源和模型同源。Pages 支持自定义域根路径和项目子路径构建，推理采用单线程 WASM 配合 WebGPU，不依赖自定义隔离响应头。
+
+### 模型管理回归
+
+以下测试使用独立 Chrome 上下文及合成图，输出保存在 `out/model-manager/`。本机先按上文启动 Caddy 并备好相应文件。模拟镜像与真实下载分开运行，后两项 SAM 实测会分别请求镜像约 74.4 MiB。正式站测试前在本机运行 `npm run build:domain` 以核对入口与离线缓存版本。
+
+```sh
+node tests/inference.mjs               # 核对本机十个文件和 BRIA 兼容处理
+node tests/model-download.mjs mock     # 用本机文件模拟 SAM 下载、校验失败、重试及缓存修复
+node tests/model-download.mjs legacy   # FP32 回退、精度切换与离线换图
+RMBG_IMPORT=1 node tests/rmbg.mjs      # 本机授权导入、离线换图与透明导出
+node tests/model-download.mjs local    # 本机站点，屏蔽挂载，真实 SAM 镜像
+node tests/model-download.mjs live     # 正式站，真实 SAM 镜像
+RMBG_PAGES=1 node tests/rmbg.mjs       # 正式站，授权本地导入
+```
 
 ## 构建和验证
 
@@ -141,4 +158,4 @@ node tests/gpu.mjs
 
 普通 `npm test` 跳过 SAM。单独的 GPU 测试需要项目 models/ 中的完整 SAM 文件。生产端到端和 GPU 用例通过 Chrome 启动参数启用 WebGPU，在本机 Apple Metal 上验证。应用本身不会修改浏览器设置。内核用例中的独立字体和 ICC 参考文件使用 macOS 系统资源。窄屏验证使用 390 × 844 Chrome 模拟视口，未覆盖物理手机、Safari 或 Firefox。
 
-字体来自 Google Fonts 的 ofl/notosanssc 与 ofl/notoserifsc，使用 fontTools 固化 wght=400，OFL 授权文本随字体保存在 src/fonts 并复制到生产 assets。流程接口见 WASM_API.md。模型需要自行准备。
+字体来自 Google Fonts 的 ofl/notosanssc 与 ofl/notoserifsc，使用 fontTools 固化 wght=400，OFL 授权文本随字体保存在 src/fonts 并复制到生产 assets。流程接口见 WASM_API.md。模型权重不在仓库中。

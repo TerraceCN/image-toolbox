@@ -119,7 +119,7 @@ try {
   assert.equal(await page.locator('.node[data-state=error]').count(), mounted ? 0 : 2)
   const ids = await nodes.evaluateAll((list) => list.map((n) => n.dataset.nodeId))
   assert.equal(new Set(ids).size, 2)
-  assert.equal(requests.length, mounted || simulate ? 5 : 0)
+  assert.equal(requests.length, mounted || simulate ? 10 : 0)
   await shot('before-image')
   await page.waitForTimeout(250)
   await page.reload()
@@ -132,25 +132,25 @@ try {
     await page.setViewportSize(desktop)
     await click('模型管理')
     await page.locator('dialog ' + icon).waitFor()
-    assert.equal(await page.locator('dialog .model small').filter({ hasText: '本机挂载' }).count(), 5)
+    assert.equal(await page.locator('dialog .model small').filter({ hasText: '本机挂载' }).count(), 10)
     await shot('mounted')
     await click('关闭')
     console.log('PASS two mounted models, no source, no GET')
   } else {
     if (simulate) {
-      // Hold five old mount checks past a newer result, even if they were aborted.
+      // Hold ten old mount checks past a newer result, even if they were aborted.
       await page.evaluate(() => {
         const original = window.fetch
         window.probes = []
         window.fetch = (url, options) => {
-          if (options?.method !== 'HEAD' || probes.length >= 5) return original(url, options)
+          if (options?.method !== 'HEAD' || probes.length >= 10) return original(url, options)
           return new Promise((resolve) =>
             probes.push(() => resolve(new Response(null, { headers: { 'content-length': '100' } }))),
           )
         }
         window.dispatchEvent(new Event('online'))
       })
-      await page.waitForFunction(() => probes.length === 5)
+      await page.waitForFunction(() => probes.length === 10)
       await models('检查模型中')
       response = 'unknown'
       await page.evaluate(() => window.dispatchEvent(new Event('offline')))
@@ -166,7 +166,7 @@ try {
       console.log('PASS HTML fallback, checking, late mount probe, 503 unknown, 404 missing')
     }
     await open('sea.png')
-    await page.locator('.notice.bad').filter({ hasText: 'model.onnx' }).waitFor()
+    await page.locator('.notice.bad').filter({ hasText: 'model_fp16.onnx' }).waitFor()
     await click('关闭提示')
     await models(missing)
     for (const [name, size] of [
@@ -201,7 +201,7 @@ try {
     await nodes.last().getByLabel('展开').click()
     await page.setViewportSize(desktop)
     await click('重试')
-    await page.locator('.notice.bad').filter({ hasText: 'model.onnx' }).waitFor()
+    await page.locator('.notice.bad').filter({ hasText: 'model_fp16.onnx' }).waitFor()
     await models(missing)
     console.log('PASS restored IDs, blocked downstream missing, selected, collapsed, mobile, icons and retry')
     if (local) {
@@ -223,6 +223,7 @@ try {
         await models(missing)
         console.log('PASS failed model import retains its error and leaves status intact')
       }
+      await page.locator('[data-model=sam] summary').click()
       await field('导入模型文件').setInputFiles(files(names.slice(0, 3)))
       await state(nodes.last(), '缺 1 个文件')
       await field('移除缓存 ' + names[0]).waitFor()
@@ -237,6 +238,7 @@ try {
       await shot('recovery-narrow')
       await page.setViewportSize(desktop)
       await click('模型管理')
+      await page.locator('[data-model=sam] summary').click()
       await click('移除缓存 ' + names[1])
       await state(nodes.last(), '缺 1 个文件')
       await field('导入模型文件').setInputFiles(files([names[1]]))
@@ -291,7 +293,7 @@ try {
       await page.waitForFunction(() => window.releaseError)
       await nodes.first().getByLabel('旁路').click()
       await open('new.png')
-      await page.locator('.notice.bad').filter({ hasText: 'model.onnx' }).waitFor()
+      await page.locator('.notice.bad').filter({ hasText: 'model_fp16.onnx' }).waitFor()
       await page.evaluate(() => window.releaseError())
       await page.waitForTimeout(100)
       assert.equal(await nodes.first().locator('.node-status').count(), 0)

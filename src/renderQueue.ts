@@ -1,8 +1,10 @@
+import type { Preferences } from './modelFiles'
 import type { Step } from './model'
 import type { EncodeOptions } from '../wasm'
 
 type Source = { key: string; file: File; date: string }
 export type Request = Source & {
+  models: Preferences
   nodes: Step[]
   end: number
   initial: boolean
@@ -21,7 +23,16 @@ type Task = {
 function compatible(a: Task, b: Task) {
   const x = a.request,
     y = b.request
-  if (x.key !== y.key || x.end !== y.end || a.view !== b.view || x.output || y.output || x.mask || y.mask)
+  if (
+    x.models !== y.models ||
+    x.key !== y.key ||
+    x.end !== y.end ||
+    a.view !== b.view ||
+    x.output ||
+    y.output ||
+    x.mask ||
+    y.mask
+  )
     return false
   let changed = false
   for (let i = 0; i < x.end; i++) {

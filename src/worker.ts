@@ -1,5 +1,5 @@
 import { decode, apply, encode, alpha, writeMask, readMask, type Frame, type Assets } from '../wasm'
-import { availability, inspectFiles, required } from './modelFiles'
+import { availability, inspectFiles, namesFor } from './modelFiles'
 import { get } from './storage.ts'
 import { resolve, type Size } from './model'
 import type { Job } from './renderQueue'
@@ -83,7 +83,7 @@ async function run(j: Job) {
   if (font && !nodes.some((n) => n.enabled && n.p.fontId === font.id)) font = undefined
   if (!nodes.some((n) => n.enabled && n.type === 'sam')) releaseFeatures?.()
   const stages = [info(f)]
-  const specs = nodes.map((n) => (n.enabled ? JSON.stringify([n.type, n.p]) : 'off'))
+  const specs = nodes.map((n) => (n.enabled ? JSON.stringify([n.type, n.p, j.models?.[n.type]]) : 'off'))
   const pinned = nodes.findLastIndex(
     (n, i) => i < end && n.enabled && (n.type === 'bria' || n.type === 'sam'),
   )
@@ -132,9 +132,12 @@ async function run(j: Job) {
         if (ai && (n.type === 'bria' || p.box || p.points?.length)) {
           // Never start a large transfer for a partial model.
           nodeProgress('检查模型中…', '检查模型中…')
-          const state = availability(ai, await inspectFiles(required[ai]))
+          const pref = j.models?.[ai] ?? 'auto'
+          const names = namesFor(ai, pref)
+          const state = availability(ai, await inspectFiles(names), pref)
           if (state.state !== 'ready') {
-            const reason = state.text + '　' + (state.missing ?? required[ai]).join('、')
+            const reason =
+              state.precision.toUpperCase() + ' · ' + state.text + '　' + (state.missing ?? names).join('、')
             report({
               seq,
               nodeId,
@@ -144,10 +147,17 @@ async function run(j: Job) {
             })
             return
           }
-          nodeProgress('正在载入本地模型', '正在加载模型…')
+          nodeProgress('正在载入本地模型', state.precision.toUpperCase() + ' · 正在加载模型…')
           const { infer, releaseImage } = await import('./ai')
           releaseFeatures = releaseImage
-          assets.mask = await infer(n.type, f, p, nodeProgress, () => report({ seq, modelsChanged: true }))
+          assets.mask = await infer(
+            n.type,
+            f,
+            p,
+            nodeProgress,
+            () => report({ seq, modelsChanged: true }),
+            state.precision,
+          )
         }
         f = await apply(f, ai ? 'mask' : n.type, p, assets)
         guard(f.width, f.height)

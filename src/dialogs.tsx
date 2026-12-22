@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { get, set, del, setMany, localRoot } from './storage.ts'
-import { modelNames, required } from './modelFiles'
-import { SquareDashedMousePointer, X, Download, Save, Trash2, FolderOpen, Copy, RotateCw } from 'lucide-react'
+import { get, set } from './storage.ts'
+import { X, Download, Save, Trash2, FolderOpen, Copy, RotateCw } from 'lucide-react'
 import { Button, Color, Toggle, Num, Select, UploadFile } from './controls'
 import { pack, unpack, type Flow } from './model'
 export const download = (blob: Blob, name: string) => {
@@ -148,99 +147,6 @@ export function Workflows({ flow, load, warn, close }) {
           />
         </div>
       ))}
-    </div>
-  )
-}
-export function Models({ files, stop, refresh, warn }) {
-  const [gpu, say] = useState('正在检测 WebGPU')
-  const [saving, setSaving] = useState(false)
-  const changeFiles = async (fn: () => Promise<void>) => {
-    if (saving) return
-    setSaving(true)
-    stop()
-    let error: string
-    try {
-      await fn()
-    } catch (e) {
-      error = '模型更新失败　' + e.message
-    }
-    refresh()
-    if (error) warn(error)
-    setSaving(false)
-  }
-  useEffect(() => {
-    ;(async () => {
-      try {
-        const a = await (navigator as any).gpu?.requestAdapter()
-        say(
-          a
-            ? 'WebGPU 可用　' + (a.info?.vendor || '')
-            : isSecureContext
-              ? '未找到 WebGPU 适配器，请开启硬件加速。'
-              : 'WebGPU 需要 HTTPS 或 localhost。',
-        )
-      } catch (e) {
-        say(String(e))
-      }
-    })()
-  }, [])
-  return (
-    <div className="body">
-      <div className="model">
-        <strong>{gpu}</strong>
-        <Button icon={RotateCw} label="重新检查模型" disabled={saving} onClick={refresh}>
-          重新检查
-        </Button>
-      </div>
-      <p>
-        {localRoot
-          ? '仅加载本地授权权重。首次使用会从同源 /models 目录读取并缓存，手动导入的文件优先。'
-          : '本站不提供权重。请选择已获授权的本地模型文件，文件仅保存在此浏览器中。'}
-      </p>
-      {modelNames.map((name, i) => (
-        <React.Fragment key={name}>
-          {i === 0 && (
-            <h4 className="model-title">
-              <SquareDashedMousePointer size={16} />
-              SAM 2.1 Tiny · ONNX Community
-            </h4>
-          )}
-          {i === required.sam.length && <h4>BRIA RMBG-2.0 · 需自行取得授权</h4>}
-          <div className="model">
-            <code>{name}</code>
-            {files[name] === 'cached' ? (
-              <Button
-                label={'移除缓存 ' + name}
-                icon={Trash2}
-                disabled={saving}
-                onClick={() => changeFiles(() => del('model:' + name))}
-              >
-                已缓存
-              </Button>
-            ) : (
-              <small>
-                {name === 'model.onnx_data' ? '可选 · ' : ''}
-                {{ mounted: '本机挂载', missing: '未导入', unknown: '状态未知' }[files[name]] || '检查中'}
-              </small>
-            )}
-          </div>
-        </React.Fragment>
-      ))}
-      {saving ? (
-        <p>正在更新本机缓存…</p>
-      ) : (
-        <UploadFile
-          label="导入模型文件"
-          multiple
-          accept=".onnx,.onnx_data"
-          on={(files: File[]) => {
-            if (files.some((f) => !modelNames.includes(f.name)))
-              return warn('文件名不匹配，请按上方列表选择。')
-            if (files.some((f) => !f.size || f.type.includes('html'))) return warn('请选择非空模型文件。')
-            return changeFiles(() => setMany(files.map((f) => ['model:' + f.name, f])))
-          }}
-        />
-      )}
     </div>
   )
 }

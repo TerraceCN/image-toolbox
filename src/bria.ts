@@ -1,12 +1,23 @@
 import protobuf from 'protobufjs/minimal.js'
 
-// Scope this compatibility path to the published single-file BRIA fp32 graph.
+export async function sha256Hex(model: Uint8Array<ArrayBuffer>) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', model))
+  return Array.from(digest, (v) => v.toString(16).padStart(2, '0')).join('')
+}
+
+// Scope this compatibility path to the published single-file BRIA graphs.
 // Other releases and the two SAM networks retain their own layout metadata.
 export async function isBriaFP32(model: Uint8Array<ArrayBuffer>) {
   if (model.length !== 1024331469) return false
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', model))
-  const hex = Array.from(digest, (v) => v.toString(16).padStart(2, '0')).join('')
-  return hex === '5b486f08200f513f460da46dd701db5fbb47d79b4be4b708a19444bcd4e79958'
+  return (await sha256Hex(model)) === '5b486f08200f513f460da46dd701db5fbb47d79b4be4b708a19444bcd4e79958'
+}
+
+// Official briaai/RMBG-2.0 onnx/model_fp16.onnx (FP16 weights, FP32 graph I/O).
+// The GatherND annotation is the same as in the FP32 graph, so it needs the
+// same in-memory patch before ORT can create the session.
+export async function isBriaFP16(model: Uint8Array<ArrayBuffer>) {
+  if (model.length !== 513576499) return false
+  return (await sha256Hex(model)) === '9dc47db40d113090ba5d7a13d8fcfd9ee4eda510ce92613219b2fe19da4746f6'
 }
 
 // ONNX protobuf field numbers, all length-delimited. ModelProto.graph = 7,

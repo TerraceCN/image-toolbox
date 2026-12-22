@@ -42,7 +42,8 @@ import {
   autoTile,
 } from './model'
 import { Button, Properties, formats, type Tool } from './controls'
-import { Dialog, Models, Workflows, Picture, ExportPanel, download } from './dialogs'
+import { Dialog, Workflows, Picture, ExportPanel, download } from './dialogs'
+import { Models } from './Models'
 import { useModels } from './useModels'
 import { availability } from './modelFiles'
 import { RenderQueue } from './renderQueue'
@@ -64,6 +65,7 @@ function brief(reason: string) {
   if (/WebGPU/.test(reason)) return reason.split('。')[0]
   if (/^请先在属性面板/.test(reason)) return '请先选择素材图片'
   if (/^尺寸超出/.test(reason)) return '图片尺寸超出限制'
+  if (/校验失败/.test(reason)) return '模型校验失败，请重新获取'
   if (/onnx|session|protobuf/i.test(reason)) return '模型加载失败，请核对文件版本'
   const first = reason.split(/[。\n]/)[0]
   return first.length > 32 ? first.slice(0, 31) + '…' : first
@@ -142,7 +144,8 @@ function App() {
     [drag, highlight] = useState(false),
     [insert, position] = useState(0)
   const managing = modal === 'models'
-  const { files, recheck } = useModels(nodes, managing)
+  const { files, recheck, choices, change: chooseModels } = useModels(nodes, managing)
+  const [activity, setActivity] = useState<Record<string, { label: string; failed: boolean }>>({})
   const [running, setRunning] = useState<{ id: string; label: string }>()
   const [failure, setFailure] = useState<{ id: string; reason: string; prefix: Step[] }>()
   // Only one step can stop a sequential render. Partial views cannot clear a later failure.
@@ -206,6 +209,7 @@ function App() {
     queue.current.submit({
       request: {
         ...source,
+        models: choices,
         nodes,
         end: target,
         initial: !bitmap,
@@ -229,7 +233,8 @@ function App() {
         if (!intermediate) {
           setBusy('')
           setRunning(undefined)
-          if (d.modelIssue && availability(d.modelIssue, files).state === 'ready') recheck()
+          if (d.modelIssue && availability(d.modelIssue, files, choices[d.modelIssue]).state === 'ready')
+            recheck()
           if (d.nodeId && d.error && !d.modelIssue) {
             const i = nodes.findIndex((n) => n.id === d.nodeId)
             if (i >= 0) setFailure({ id: d.nodeId, reason: d.reason, prefix: nodes.slice(0, i + 1) })
@@ -670,19 +675,30 @@ function App() {
             {nodes.map((n, i) => {
               const Icon = icons[n.type]
               const model =
-                n.enabled && (n.type === 'sam' || n.type === 'bria') ? availability(n.type, files) : undefined
+                n.enabled && (n.type === 'sam' || n.type === 'bria')
+                  ? availability(n.type, files, choices[n.type])
+                  : undefined
               const reason = n.enabled && failure?.id === n.id ? failure.reason : ''
-              const invalid = !!reason || model?.state === 'missing'
+              const transfer = model && activity[n.type]
+              const transferring = transfer?.label && !transfer.failed
+              const invalid =
+                !transferring &&
+                (!!reason ||
+                  (transfer?.failed && model.state !== 'ready') ||
+                  model?.state === 'missing' ||
+                  model?.state === 'invalid')
               const waiting = n.type === 'sam' && !n.p.points?.length && !n.p.box
-              let status = model?.text
+              let status = model && model.precision.toUpperCase() + ' · ' + model.text
               if (model?.state === 'ready' && waiting) status += ' · 等待点选'
               if (model && !waiting && running?.id === n.id) status = running.label
               if (reason) status = brief(reason)
+              if (transfer?.label && (model.state !== 'ready' || !transfer.failed))
+                status = transfer.failed ? brief(transfer.label) : transfer.label
               return (
                 <div
                   key={n.id}
                   data-node-id={n.id}
-                  data-state={invalid ? 'error' : model?.state}
+                  data-state={transferring ? 'loading' : invalid ? 'error' : model?.state}
                   className={'node ' + (n.id === selected ? 'chosen ' : '') + (!n.enabled ? 'muted' : '')}
                   draggable
                   onDragStart={(e) => e.dataTransfer.setData('application/x-step', n.id)}
@@ -740,7 +756,7 @@ function App() {
                     <div
                       className="node-status"
                       id={'state-' + n.id}
-                      title={reason || model?.missing?.join('、') || status}
+                      title={transfer?.label || reason || model?.missing?.join('、') || status}
                     >
                       {invalid && <AlertCircle size={13} />}
                       <span>{status}</span>
@@ -858,7 +874,18 @@ function App() {
           wide={modal === 'export'}
         >
           {modal === 'flows' && <Workflows flow={flow} load={load} warn={fail} close={close} />}
-          {modal === 'models' && <Models files={files} stop={stop} refresh={reset} warn={fail} />}
+          {modal === 'models' && (
+            <Models
+              files={files}
+              stop={stop}
+              refresh={reset}
+              choices={choices}
+              change={chooseModels}
+              activity={(kind, label, failed) =>
+                setActivity((prev) => ({ ...prev, [kind]: { label, failed } }))
+              }
+            />
+          )}
           {modal === 'mask' && <Picture blob={result?.blob} />}
           {modal === 'export' && (
             <ExportPanel

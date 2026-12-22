@@ -166,10 +166,10 @@ try {
   assert.equal(await page.locator('.node').count(), 1)
   assert.deepEqual(await size(), [512, 512])
   await clear()
-  if (!existsSync('models/model.onnx')) {
+  if (!existsSync('models/model.onnx') && !existsSync('models/model_fp16.onnx')) {
     await click('添加RMBG-2.0')
     await page.locator('.notice.bad').waitFor()
-    assert((await page.locator('.bad').innerText()).includes('model.onnx'))
+    assert((await page.locator('.bad').innerText()).includes('model_fp16.onnx'))
     await page.screenshot({ path: 'out/bria-unavailable.png' })
     await act('旁路')
   }

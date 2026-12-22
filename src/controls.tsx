@@ -516,7 +516,7 @@ export function Properties({
               </p>
             </>
           ) : (
-            <p>启用节点后自动在本机推理。需授权的 model.onnx 权重和 WebGPU。</p>
+            <p>启用节点后自动在本机推理。需 WebGPU 和已授权的 BRIA 权重。仅限非商业用途，商用须另获授权。</p>
           )}
         </>
       )}

@@ -22,7 +22,7 @@ self.onmessage = async () => {
       { box: [95, 95, 378, 406], points: [] },
     ]) {
       const t = performance.now()
-      const m = await infer('sam', frame, p, (s) => postMessage(s))
+      const m = await infer('sam', frame, p, (s) => postMessage(s), () => {}, 'fp16')
       results.push({
         ms: Math.round(performance.now() - t),
         center: m.data[253 * 512 + 237],
