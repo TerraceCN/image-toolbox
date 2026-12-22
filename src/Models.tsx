@@ -3,8 +3,8 @@ import { Download, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-rea
 import { Button, UploadFile } from './controls'
 import { del, localRoot } from './storage.ts'
 import { availability, type Files, type Preferences } from './modelFiles'
-import { kinds, required, sources, totalBytes, type ModelKind } from './modelCatalog'
-import { importModels, installSam } from './modelInstall'
+import { briaParts, kinds, mirror, required, sources, totalBytes, type ModelKind } from './modelCatalog'
+import { importModels, installModel } from './modelInstall'
 
 const mib = (n: number) => (n / 1048576).toFixed(1) + ' MiB'
 const labels = {
@@ -24,7 +24,7 @@ type Props = {
   activity: (kind: ModelKind, label: string, failed: boolean) => void
 }
 function Source({ kind }: { kind: ModelKind }) {
-  const { repo, revision } = sources[kind]
+  const { repo, revision, path } = sources[kind]
   return (
     <>
       <p>
@@ -44,10 +44,25 @@ function Source({ kind }: { kind: ModelKind }) {
         )}
       </p>
       {kind === 'bria' && (
-        <p>
-          <strong>BRIA AI · 仅限非商业用途，商用须另获授权。</strong>
-          请自行向 BRIA 申请访问权限，导入已获授权的原始模型。
-        </p>
+        <>
+          <p id="bria-terms">
+            <strong>BRIA AI · 仅限非商业用途，商用须另获授权。</strong>
+            下载分为 6 片，校验后按顺序还原原始权重。推理时仅在内存中调整模型以兼容 WebGPU。
+          </p>
+          <p>
+            <a href={'https://huggingface.co/' + repo} target="_blank" rel="noreferrer">
+              模型主页
+            </a>
+            {' · '}
+            <a href={mirror + path + 'NOTICE.md'} target="_blank" rel="noreferrer">
+              署名与说明
+            </a>
+            {' · '}
+            <a href={mirror + path + 'LICENSE.txt'} target="_blank" rel="noreferrer">
+              许可全文
+            </a>
+          </p>
+        </>
       )}
     </>
   )
@@ -58,6 +73,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
   const [saving, setSaving] = useState(false)
   const [update, setUpdate] = useState<Update>()
   const controller = useRef<AbortController>(null)
+  const verifiedBriaParts = useRef<Blob[]>([])
   useEffect(() => {
     ;(async () => {
       try {
@@ -81,6 +97,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
     task: (signal: AbortSignal) => Promise<void>,
   ) => {
     if (controller.current) return
+    if (kind !== 'bria' || update?.kind !== 'bria' || !update.error) verifiedBriaParts.current = []
     const current = new AbortController()
     controller.current = current
     setSaving(true)
@@ -89,6 +106,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
     if (kind) activity(kind, '正在下载 FP16…', false)
     try {
       await task(current.signal)
+      verifiedBriaParts.current = []
       setUpdate({ kind, label: '模型缓存已更新' })
       if (!kind) for (const k of kinds) activity(k, '', false)
       if (kind) activity(kind, '', false)
@@ -101,24 +119,33 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
           : e instanceof TypeError
             ? '请求失败，请检查网络和跨域设置。'
             : e?.message || '模型更新失败。'
-      setUpdate({ kind, label: msg, error: !cancelled })
-      if (kind) activity(kind, cancelled ? '' : msg, !cancelled)
+      if (cancelled) verifiedBriaParts.current = []
+      const saved = verifiedBriaParts.current.length
+      const hint = saved ? ' 已校验 ' + saved + '/' + briaParts.length + ' 片，在本窗口重试可复用。' : ''
+      setUpdate({ kind, label: msg + hint, error: !cancelled })
+      // Keep file names on the card so a transport error is not classified as an ONNX load failure.
+      if (kind) activity(kind, cancelled ? '' : msg.split(' · ').at(-1), !cancelled)
     } finally {
       controller.current = null
       setSaving(false)
       refresh()
     }
   }
-  const download = () =>
-    run('sam', '准备下载 FP16', (signal) =>
-      installSam(signal, (label, bytes) => {
-        setUpdate({ kind: 'sam', label, bytes })
-        activity(
-          'sam',
-          label.startsWith('下载') ? '正在下载 FP16…' : label.startsWith('校验') ? '正在校验模型…' : label,
-          false,
-        )
-      }),
+  const download = (kind: ModelKind) =>
+    run(kind, '准备下载 FP16', (signal) =>
+      installModel(
+        kind,
+        signal,
+        (label, bytes) => {
+          setUpdate({ kind, label, bytes })
+          activity(
+            kind,
+            label.startsWith('下载') ? '正在下载 FP16…' : label.startsWith('校验') ? '正在校验模型…' : label,
+            false,
+          )
+        },
+        verifiedBriaParts.current,
+      ),
     )
   const notice = (kind?: ModelKind) =>
     update &&
@@ -149,6 +176,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
           label="重新检查模型"
           disabled={saving}
           onClick={() => {
+            verifiedBriaParts.current = []
             setUpdate(undefined)
             for (const k of kinds) activity(k, '', false)
             refresh()
@@ -159,7 +187,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
       </div>
       <p>
         自动模式优先使用完整的 FP16，缺失时使用整套 FP32。{localRoot ? '缓存优先于本机只读挂载。' : ''}
-        仅点击下载时连接 SAM 镜像。关闭窗口会取消下载。
+        仅点击下载才获取权重，关闭窗口会取消下载。
       </p>
       {kinds.map((kind) => {
         const { title } = sources[kind]
@@ -193,25 +221,22 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
               </select>
             </div>
             <Source kind={kind} />
-            {kind === 'sam' && <small>下载来源 · img-toolbox-cdn.terrace.ink</small>}
+            <small>下载来源 · {new URL(mirror).hostname}</small>
             <div className="model model-action">
               <span>FP16 · {mib(totalBytes(kind))}</span>
-              {kind === 'sam' ? (
-                <button
-                  disabled={saving}
-                  aria-label={(retry ? '重试下载 ' : '下载 ') + title + ' FP16'}
-                  onClick={download}
-                >
-                  <Download size={14} />
-                  {retry
-                    ? '重试下载'
-                    : availability(kind, files, 'fp16').text === '已缓存'
-                      ? '重新下载'
-                      : '下载模型'}
-                </button>
-              ) : (
-                <span>仅支持本地模型</span>
-              )}
+              <button
+                disabled={saving}
+                aria-label={(retry ? '重试下载 ' : '下载 ') + title + ' FP16'}
+                aria-describedby={kind === 'bria' ? 'bria-terms' : undefined}
+                onClick={() => download(kind)}
+              >
+                <Download size={14} />
+                {retry
+                  ? '重试下载'
+                  : availability(kind, files, 'fp16').text === '已缓存'
+                    ? '重新下载'
+                    : '下载模型'}
+              </button>
             </div>
             {notice(kind)}
             <details>

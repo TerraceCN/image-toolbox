@@ -1,11 +1,17 @@
+import { guardLoopback, loopbackArgs } from './loopback.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 
 const host = process.env.URL || 'http://127.0.0.1:8791'
-const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chrome' })
+const local = new URL(host).hostname === '127.0.0.1'
+const browser = await chromium.launch({
+  channel: process.env.CHANNEL ?? 'chrome',
+  args: local ? loopbackArgs : [],
+})
 const page = await browser.newPage({ viewport: { width: 1440, height: 920 } })
+if (local) await guardLoopback(page.context(), host)
 page.setDefaultTimeout(15000)
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))

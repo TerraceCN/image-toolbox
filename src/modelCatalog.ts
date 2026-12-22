@@ -9,9 +9,43 @@ export const sources = {
   bria: {
     title: 'RMBG-2.0',
     repo: 'briaai/RMBG-2.0',
+    path: 'rmbg-6a88d6a6-fp16/',
     revision: '6a88d6a65119856a743be87ec1e6bee6f08e1f93',
   },
 }
+export const mirror = 'https://img-toolbox-cdn.terrace.ink/'
+export const briaParts = [
+  {
+    name: 'model_fp16.onnx.part01',
+    size: 94371840,
+    hash: '11ce35199d1030e59eb2677e4c135aa549f1cf3f65afc8e354c0c0d9fa7065bf',
+  },
+  {
+    name: 'model_fp16.onnx.part02',
+    size: 94371840,
+    hash: 'fc08a568f546fd2649e88141a0fb31784da99c5b0e6224d2b8f5a86e64761765',
+  },
+  {
+    name: 'model_fp16.onnx.part03',
+    size: 94371840,
+    hash: '63e8581730ae85593318bc77f1d7f57bb6f4d2e1ac6c67131e04b2a013ed6650',
+  },
+  {
+    name: 'model_fp16.onnx.part04',
+    size: 94371840,
+    hash: '971cf385d0bc09f3cc600b20e28ca38a94e50a443db0b1250f157868f0066933',
+  },
+  {
+    name: 'model_fp16.onnx.part05',
+    size: 94371840,
+    hash: '81ca01a9fca40d90c1bae42ec9761227e2c61d6fe842ebef774196af917cbbec',
+  },
+  {
+    name: 'model_fp16.onnx.part06',
+    size: 41717299,
+    hash: '4687555855d9bb6bbff201545b6db71861f34b1077c9bddecc93329a9598b2c0',
+  },
+]
 export type ModelKind = keyof typeof sources
 export const kinds = ['sam', 'bria'] as const
 export const fp16: Record<string, { size: number; hash: string }> = {
@@ -55,8 +89,7 @@ export const modelNames = [
 ]
 export const totalBytes = (kind: ModelKind) => required[kind].fp16.reduce((n, name) => n + fp16[name].size, 0)
 
-export async function verify(name: string, bytes: Uint8Array<ArrayBuffer>) {
-  const entry = fp16[name]
+export async function verify(name: string, bytes: Uint8Array<ArrayBuffer>, entry = fp16[name]) {
   if (!entry) return
   if (bytes.byteLength !== entry.size) throw Error(name + ' 长度校验失败，请重新获取。')
   const digest = await crypto.subtle.digest('SHA-256', bytes)

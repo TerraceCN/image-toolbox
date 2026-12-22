@@ -1,3 +1,4 @@
+import { guardLoopback, loopbackArgs } from './loopback.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
@@ -12,10 +13,14 @@ const live = mode === 'live',
 const host = live ? 'https://img-toolbox.terrace.ink/' : 'http://127.0.0.1:8791/'
 const cdn = 'https://img-toolbox-cdn.terrace.ink/' + sources.sam.path
 const names = required.sam.fp16
-const out = 'out/model-manager/' + mode + '/'
+const out = (process.env.MODEL_OUTPUT || 'out/model-manager/') + mode + '/'
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--enable-unsafe-webgpu'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--enable-gpu', '--enable-unsafe-webgpu', ...(mock || legacy ? loopbackArgs : [])],
+})
 const context = await browser.newContext({ viewport: { width: 1440, height: 960 } })
+if (mock || legacy) await guardLoopback(context, host)
 const page = await context.newPage()
 page.setDefaultTimeout(60000)
 const errors = [],
@@ -185,7 +190,7 @@ try {
   await click('重新检查模型')
   await card.locator('summary').filter({ hasText: '模型未下载或未导入' }).waitFor()
   assert.match(await page.locator('[data-model=bria]').innerText(), /CC BY-NC 4.0/)
-  assert.equal(await page.locator('[data-model=bria]').getByRole('button', { name: /下载/ }).count(), 0)
+  await field('下载 RMBG-2.0 FP16').waitFor()
   await shot('manager')
   assert.deepEqual(requests, [])
   console.log('PASS no CDN on startup, missing inference or check')

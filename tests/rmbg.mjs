@@ -1,3 +1,5 @@
+import { guardLoopback, loopbackArgs } from './loopback.mjs'
+import { setupMirror, exerciseDownload } from './rmbg-download.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
@@ -46,10 +48,19 @@ const samples = [
   },
 ]
 const host = process.env.RMBG_PAGES ? 'https://img-toolbox.terrace.ink' : 'http://127.0.0.1:8791'
-const outputDir = 'out/model-manager/' + (process.env.RMBG_PAGES ? 'live' : 'local') + '/'
+const mock = process.argv.includes('--mock')
+assert(!mock || (!process.env.RMBG_PAGES && !process.env.RMBG_IMPORT))
+const outputDir = mock
+  ? 'out/rmbg-download/mock/'
+  : (process.env.MODEL_OUTPUT || 'out/model-manager/') + (process.env.RMBG_PAGES ? 'live' : 'local') + '/'
 const manual = !!process.env.RMBG_PAGES || !!process.env.RMBG_IMPORT
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--enable-unsafe-webgpu'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--enable-gpu', '--enable-unsafe-webgpu', ...(process.env.RMBG_PAGES ? [] : loopbackArgs)],
+})
 const context = await browser.newContext({ viewport: { width: 1440, height: 920 } })
+if (!process.env.RMBG_PAGES) await guardLoopback(context, host)
+const mirror = mock ? await setupMirror(context, host) : undefined
 const page = await context.newPage()
 page.setDefaultTimeout(120000)
 const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
@@ -67,6 +78,7 @@ context.on('request', (r) => {
     console.log('edge', r.method(), new URL(r.url()).pathname.slice(0, 32))
     return
   }
+  if (mock && r.url().startsWith(mirror.base)) return
   if (!['GET', 'HEAD'].includes(r.method())) errors.push(r.method())
   if (r.url().startsWith('http') && !r.url().startsWith(host + '/')) errors.push(r.url())
   if (r.url().includes('/models/')) requests.push(r.method() + ' ' + r.url())
@@ -201,18 +213,19 @@ try {
     await page.locator('script[type=module]').getAttribute('src'),
     await page.evaluate(() => caches.keys()),
   )
+  if (mock) await exerciseDownload(page, mirror, outputDir)
   if (manual) {
     await click('模型管理')
     const card = page.locator('[data-model=bria]')
     assert.match(await card.innerText(), /BRIA AI · 仅限非商业用途/)
-    assert.equal(await card.getByRole('button', { name: /下载/ }).count(), 0)
+    await page.getByLabel('下载 RMBG-2.0 FP16', { exact: true }).waitFor()
     await page.getByLabel('导入模型文件').setInputFiles('models/model_fp16.onnx')
     await card.locator('summary').filter({ hasText: 'FP16 · 已缓存' }).waitFor()
     console.log('PASS authorized manual import')
     await click('关闭')
   }
   await run(samples[0], false)
-  if (manual)
+  if (manual || mock)
     assert.deepEqual(
       requests.filter((r) => r.startsWith('GET ')),
       [],
@@ -307,6 +320,7 @@ try {
   })
   console.log('Offline model requests', requests)
   assert.deepEqual(requests, [])
+  if (mock) assert.equal(mirror.calls.length, mirror.finalCount)
   assert.deepEqual(errors, [])
   console.log('PASS · BRIA online and offline, native WebGPU compute, two decoded RGBA PNGs')
 } catch (e) {

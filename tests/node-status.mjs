@@ -1,3 +1,4 @@
+import { guardLoopback, loopbackArgs } from './loopback.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
@@ -11,10 +12,14 @@ const simulate = process.argv.includes('--simulate')
 assert(!(mounted || simulate || process.env.LOCAL_MODELS) || local)
 const out = process.env.SHOTS
 if (out) mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chrome' })
+const browser = await chromium.launch({
+  channel: process.env.CHANNEL ?? 'chrome',
+  args: local ? loopbackArgs : [],
+})
 const desktop = { width: 1440, height: 960 },
   narrow = { width: 390, height: 844 }
 const context = await browser.newContext({ viewport: desktop, locale: 'zh-CN' })
+if (local) await guardLoopback(context, url)
 const page = await context.newPage()
 page.setDefaultTimeout(local ? 10000 : 45000)
 const field = (name) => page.getByLabel(name, { exact: true }).first()

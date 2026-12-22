@@ -1,3 +1,4 @@
+import { guardLoopback, loopbackArgs } from './loopback.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFileSync, readdirSync, createReadStream } from 'node:fs'
@@ -40,9 +41,10 @@ const channel = process.env.CHANNEL ?? 'chrome'
 const models = process.env.LOCAL_MODELS
 const browser = await chromium.launch({
   channel,
-  args: models ? ['--enable-gpu', '--enable-unsafe-webgpu'] : [],
+  args: [...loopbackArgs, ...(models ? ['--enable-gpu', '--enable-unsafe-webgpu'] : [])],
 })
 const context = await browser.newContext({ viewport: { width: 1440, height: 920 } })
+await guardLoopback(context, origin)
 const page = await context.newPage()
 page.setDefaultTimeout(models ? 100000 : 20000)
 const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
@@ -153,7 +155,11 @@ try {
   const bria = page.locator('[data-model=bria]')
   assert.match(await bria.innerText(), /CC BY-NC 4.0/)
   assert.match(await bria.innerText(), /仅限非商业用途/)
-  assert.equal(await bria.getByRole('button', { name: /下载/ }).count(), 0)
+  await field('下载 RMBG-2.0 FP16').waitFor()
+  for (const name of ['NOTICE.md', 'LICENSE.txt']) {
+    const url = 'https://img-toolbox-cdn.terrace.ink/rmbg-6a88d6a6-fp16/' + name
+    assert.equal(await bria.locator('a[href="' + url + '"]').count(), 1)
+  }
   for (const name of ['SAM 2.1 Tiny', 'RMBG-2.0'])
     assert.equal(await field(name + ' 精度').inputValue(), 'auto')
   await click('重新检查模型')
@@ -164,7 +170,7 @@ try {
   })
   await page.locator('.model-notice[role=alert]').filter({ hasText: '长度校验失败' }).waitFor()
   assert.equal(await field('移除缓存 model_fp16.onnx').count(), 0)
-  console.log('PASS SAM opt-in only, local BRIA, license, auto precision and invalid import rejected')
+  console.log('PASS SAM and BRIA opt-in only, license, auto precision and invalid import rejected')
   const names = [
     'vision_encoder.onnx',
     'vision_encoder.onnx_data',
