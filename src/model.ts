@@ -27,7 +27,7 @@ export const defaults = (s: Size): Record<Kind, Params> => {
   const { width: w, height: h } = s
   return {
     crop: { x: 0, y: 0, width: w, height: h, angle: 0, trim: false, ratio: '自由', grid: '三分线' },
-    rotate: { angle: 90, flipX: false, flipY: false },
+    rotate: { angle: 0, flipX: false, flipY: false },
     canvas: { width: w + 100, height: h + 100, anchor: 4, fill: 'transparent' },
     resize: { width: w, height: h, method: 'lanczos', unit: '像素', percent: 100, locked: true },
     dpi: { dpi: 300, print: false, cmW: +((w * 2.54) / 300).toFixed(2), cmH: +((h * 2.54) / 300).toFixed(2) },

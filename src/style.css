@@ -113,14 +113,14 @@ textarea:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: -2px;
 }
-button.primary,
-.primary:enabled:hover {
+button.primary {
   color: #152136;
   background: var(--blue);
   font-weight: 600;
   padding-inline: 16px;
 }
 .primary:enabled:hover {
+  background: var(--blue);
   filter: brightness(1.1);
 }
 button.active,

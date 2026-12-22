@@ -154,11 +154,17 @@ try {
   await field('下载 SAM 2.1 Tiny FP16').waitFor()
   const bria = page.locator('[data-model=bria]')
   assert.match(await bria.innerText(), /CC BY-NC 4.0/)
-  assert.match(await bria.innerText(), /仅限非商业用途/)
+  assert.match(await bria.innerText(), /BRIA AI RMBG-2.0/)
+  assert.doesNotMatch(
+    await page.locator('.model-manager').innerText(),
+    /自动模式|下载来源|仅限非商业用途|分为 6 片|仅导入已获授权/,
+  )
   await field('下载 RMBG-2.0 FP16').waitFor()
   for (const name of ['NOTICE.md', 'LICENSE.txt']) {
     const url = 'https://img-toolbox-cdn.terrace.ink/rmbg-6a88d6a6-fp16/' + name
-    assert.equal(await bria.locator('a[href="' + url + '"]').count(), 1)
+    const link = bria.locator('details a[href="' + url + '"]')
+    assert.equal(await link.count(), 1)
+    assert(await link.isHidden())
   }
   for (const name of ['SAM 2.1 Tiny', 'RMBG-2.0'])
     assert.equal(await field(name + ' 精度').inputValue(), 'auto')

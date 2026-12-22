@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict'
-import { clearSelections, step, resolve, defaults } from '../src/model.ts'
+import { clearSelections, step, resolve, defaults, unpack } from '../src/model.ts'
 const input = { width: 960, height: 540, dpi: 96 }
+assert.deepEqual(step('rotate', input).p, { angle: 0, flipX: false, flipY: false })
+const rotations = [
+  { angle: 90, flipX: false, flipY: true },
+  { angle: -45, flipX: true, flipY: false },
+]
+const workflow = await unpack(
+  new File(
+    [
+      JSON.stringify({
+        version: 1,
+        name: 'existing',
+        nodes: rotations.map((p) => ({ type: 'rotate', name: 'rotate', p, enabled: true })),
+      }),
+    ],
+    'existing.json',
+  ),
+)
+assert.deepEqual(
+  workflow.nodes.map((n) => n.p),
+  rotations,
+)
+console.log('PASS · new rotation is neutral, explicit workflow rotations preserved')
 const resized = step('resize', input)
 resized.p.unit = '百分比'
 resized.p.percent = 25

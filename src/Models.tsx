@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Download, RotateCw, SquareDashedMousePointer, Trash2 } from 'lucide-react'
 import { Button, UploadFile } from './controls'
-import { del, localRoot } from './storage.ts'
+import { del } from './storage.ts'
 import { availability, type Files, type Preferences } from './modelFiles'
 import { briaParts, kinds, mirror, required, sources, totalBytes, type ModelKind } from './modelCatalog'
 import { importModels, installModel } from './modelInstall'
@@ -24,47 +24,43 @@ type Props = {
   activity: (kind: ModelKind, label: string, failed: boolean) => void
 }
 function Source({ kind }: { kind: ModelKind }) {
-  const { repo, revision, path } = sources[kind]
+  const { repo, revision } = sources[kind]
   return (
-    <>
-      <p>
-        <a target="_blank" rel="noreferrer" href={'https://huggingface.co/' + repo + '/tree/' + revision}>
-          {repo}
+    <p>
+      <a target="_blank" rel="noreferrer" href={'https://huggingface.co/' + repo + '/tree/' + revision}>
+        {repo}
+      </a>
+      {' · '}版本 <code>{revision.slice(0, 8)}</code>
+      {' · '}
+      {kind === 'sam' ? (
+        <a target="_blank" rel="noreferrer" href="https://www.apache.org/licenses/LICENSE-2.0">
+          Apache-2.0
         </a>
-        {' · '}版本 <code>{revision.slice(0, 8)}</code>
-        {' · '}
-        {kind === 'sam' ? (
-          <a target="_blank" rel="noreferrer" href="https://www.apache.org/licenses/LICENSE-2.0">
-            Apache-2.0
-          </a>
-        ) : (
-          <a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">
-            CC BY-NC 4.0
-          </a>
-        )}
-      </p>
-      {kind === 'bria' && (
-        <>
-          <p id="bria-terms">
-            <strong>BRIA AI · 仅限非商业用途，商用须另获授权。</strong>
-            下载分为 6 片，校验后按顺序还原原始权重。推理时仅在内存中调整模型以兼容 WebGPU。
-          </p>
-          <p>
-            <a href={'https://huggingface.co/' + repo} target="_blank" rel="noreferrer">
-              模型主页
-            </a>
-            {' · '}
-            <a href={mirror + path + 'NOTICE.md'} target="_blank" rel="noreferrer">
-              署名与说明
-            </a>
-            {' · '}
-            <a href={mirror + path + 'LICENSE.txt'} target="_blank" rel="noreferrer">
-              许可全文
-            </a>
-          </p>
-        </>
+      ) : (
+        <a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">
+          CC BY-NC 4.0
+        </a>
       )}
-    </>
+    </p>
+  )
+}
+
+function BriaLinks() {
+  const { repo, path } = sources.bria
+  return (
+    <p>
+      <a href={'https://huggingface.co/' + repo} target="_blank" rel="noreferrer">
+        模型主页
+      </a>
+      {' · '}
+      <a href={mirror + path + 'NOTICE.md'} target="_blank" rel="noreferrer">
+        署名与说明
+      </a>
+      {' · '}
+      <a href={mirror + path + 'LICENSE.txt'} target="_blank" rel="noreferrer">
+        许可全文
+      </a>
+    </p>
   )
 }
 
@@ -185,10 +181,6 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
           重新检查
         </Button>
       </div>
-      <p>
-        自动模式优先使用完整的 FP16，缺失时使用整套 FP32。{localRoot ? '缓存优先于本机只读挂载。' : ''}
-        仅点击下载才获取权重，关闭窗口会取消下载。
-      </p>
       {kinds.map((kind) => {
         const { title } = sources[kind]
         const state = availability(kind, files, choices[kind])
@@ -202,7 +194,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
           <section className="model-card" key={kind} data-model={kind}>
             <div className="model">
               <strong className="model-title">
-                {kind === 'sam' ? <SquareDashedMousePointer size={16} /> : 'BRIA '}
+                {kind === 'sam' ? <SquareDashedMousePointer size={16} /> : 'BRIA AI '}
                 {title}
               </strong>
               <select
@@ -221,13 +213,11 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
               </select>
             </div>
             <Source kind={kind} />
-            <small>下载来源 · {new URL(mirror).hostname}</small>
             <div className="model model-action">
               <span>FP16 · {mib(totalBytes(kind))}</span>
               <button
                 disabled={saving}
                 aria-label={(retry ? '重试下载 ' : '下载 ') + title + ' FP16'}
-                aria-describedby={kind === 'bria' ? 'bria-terms' : undefined}
                 onClick={() => download(kind)}
               >
                 <Download size={14} />
@@ -243,6 +233,7 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
               <summary>
                 {state.precision.toUpperCase()} · {state.text} · 文件与缓存
               </summary>
+              {kind === 'bria' && <BriaLinks />}
               {names.map((name) => (
                 <div className="model model-file" key={name}>
                   <code>{name}</code>
@@ -276,7 +267,6 @@ export function Models({ files, choices, change, stop, refresh, activity }: Prop
           on={(input: File[]) => run(undefined, '正在校验导入文件…', (signal) => importModels(input, signal))}
         />
       )}
-      <p>仅导入已获授权的原始文件。FP16 按版本校验，FP32 可继续使用旧文件和缓存。模型仅保存在此浏览器中。</p>
     </div>
   )
 }

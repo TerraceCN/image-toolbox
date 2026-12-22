@@ -85,7 +85,7 @@ export default function Stage({
         document.querySelector('dialog')
       )
         return
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && bitmap) {
         e.preventDefault()
         setSpace(true)
       }
@@ -235,7 +235,12 @@ export default function Stage({
         }}
       >
         {!bitmap ? (
-          <div className="dropzone" onDoubleClick={open}>
+          <div
+            className="dropzone"
+            onDoubleClick={(e) => {
+              if (!(e.target as Element).closest('button')) open()
+            }}
+          >
             <svg
               width="104"
               height="84"
@@ -282,44 +287,48 @@ export default function Stage({
               fill="none"
             >
               {cropping && !p.trim && (
-                <g transform={'translate(' + rect.x + ' ' + rect.y + ')'}>
-                  <rect
-                    width={rect.width}
-                    height={rect.height}
-                    style={{ outline: '100vmax solid #0a0b0e88' }}
+                <>
+                  <path
+                    fill="#0a0b0e88"
+                    fillRule="evenodd"
+                    stroke="none"
+                    d={`M0 0H${w}V${h}H0Z M${rect.x} ${rect.y}h${rect.width}v${rect.height}h-${rect.width}Z`}
                   />
-                  {grid.map((i) => (
-                    <path
-                      key={i}
-                      d={
-                        'M' +
-                        rect.width * i +
-                        ' 0V' +
-                        rect.height +
-                        'M0 ' +
-                        rect.height * i +
-                        'H' +
-                        rect.width
-                      }
-                      opacity=".8"
-                    />
-                  ))}
-                  {p.grid === '对角线' && (
-                    <path
-                      d={
-                        'M0 0L' +
-                        rect.width +
-                        ' ' +
-                        rect.height +
-                        'M0 ' +
-                        rect.height +
-                        'L' +
-                        rect.width +
-                        ' 0'
-                      }
-                    />
-                  )}
-                </g>
+                  <g transform={'translate(' + rect.x + ' ' + rect.y + ')'}>
+                    <rect width={rect.width} height={rect.height} />
+                    {grid.map((i) => (
+                      <path
+                        key={i}
+                        d={
+                          'M' +
+                          rect.width * i +
+                          ' 0V' +
+                          rect.height +
+                          'M0 ' +
+                          rect.height * i +
+                          'H' +
+                          rect.width
+                        }
+                        opacity=".8"
+                      />
+                    ))}
+                    {p.grid === '对角线' && (
+                      <path
+                        d={
+                          'M0 0L' +
+                          rect.width +
+                          ' ' +
+                          rect.height +
+                          'M0 ' +
+                          rect.height +
+                          'L' +
+                          rect.width +
+                          ' 0'
+                        }
+                      />
+                    )}
+                  </g>
+                </>
               )}
               {node?.type === 'sam' && ['positive', 'negative', 'box'].includes(tool) && (
                 <>

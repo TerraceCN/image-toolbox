@@ -51,7 +51,7 @@ const host = process.env.RMBG_PAGES ? 'https://img-toolbox.terrace.ink' : 'http:
 const mock = process.argv.includes('--mock')
 assert(!mock || (!process.env.RMBG_PAGES && !process.env.RMBG_IMPORT))
 const outputDir = mock
-  ? 'out/rmbg-download/mock/'
+  ? (process.env.MODEL_OUTPUT || 'out/rmbg-download/') + 'mock/'
   : (process.env.MODEL_OUTPUT || 'out/model-manager/') + (process.env.RMBG_PAGES ? 'live' : 'local') + '/'
 const manual = !!process.env.RMBG_PAGES || !!process.env.RMBG_IMPORT
 const browser = await chromium.launch({
@@ -217,7 +217,7 @@ try {
   if (manual) {
     await click('模型管理')
     const card = page.locator('[data-model=bria]')
-    assert.match(await card.innerText(), /BRIA AI · 仅限非商业用途/)
+    assert.match(await card.innerText(), /BRIA AI RMBG-2.0/)
     await page.getByLabel('下载 RMBG-2.0 FP16', { exact: true }).waitFor()
     await page.getByLabel('导入模型文件').setInputFiles('models/model_fp16.onnx')
     await card.locator('summary').filter({ hasText: 'FP16 · 已缓存' }).waitFor()

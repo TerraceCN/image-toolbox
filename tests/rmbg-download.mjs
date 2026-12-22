@@ -153,15 +153,7 @@ export async function exerciseDownload(page, mirror, dir) {
   await click('重新检查模型')
   await card.locator('summary').filter({ hasText: '模型未下载或未导入' }).waitFor()
   const terms = await card.innerText()
-  for (const text of [
-    'BRIA AI',
-    '仅限非商业用途',
-    '商用须另获授权',
-    'CC BY-NC 4.0',
-    '6 片',
-    '内存',
-    '489.8 MiB',
-  ])
+  for (const text of ['BRIA AI RMBG-2.0', 'briaai/RMBG-2.0', '6a88d6a6', 'CC BY-NC 4.0', '489.8 MiB'])
     assert(terms.includes(text), text)
   for (const href of [
     base + 'NOTICE.md',
@@ -170,15 +162,34 @@ export async function exerciseDownload(page, mirror, dir) {
     'https://huggingface.co/briaai/RMBG-2.0',
   ])
     assert.equal(await card.locator('a[href="' + href + '"]').count(), 1)
-  await shot('manager')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await card.scrollIntoViewIfNeeded()
-  const layout = await page.locator('dialog').evaluate((el) => [el.clientWidth, el.scrollWidth])
-  assert(layout[1] <= layout[0], layout.join('/'))
-  await shot('mobile')
-  await page.setViewportSize({ width: 1440, height: 920 })
+  for (const [name, width, height] of [
+    ['manager', 1440, 920],
+    ['mobile', 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const dialog = page.locator('dialog')
+    const details = card.locator('summary')
+    const legal = card.getByRole('link', { name: '许可全文' })
+    const layout = async () =>
+      dialog.evaluate((el) => [el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight])
+    await card.getByRole('link', { name: 'CC BY-NC 4.0' }).waitFor()
+    assert(await legal.isHidden())
+    const closed = await layout()
+    assert.equal(closed[0], closed[1])
+    assert.equal(closed[2], closed[3])
+    await shot(name)
+    await details.click()
+    await legal.waitFor()
+    await card.getByRole('link', { name: '署名与说明' }).waitFor()
+    const opened = await layout()
+    assert.equal(opened[0], opened[1])
+    await shot(name + '-files')
+    await details.click()
+    assert(await legal.isHidden())
+    console.log('PASS compact dialog', name, closed, opened)
+  }
   assert.deepEqual(mirror.calls, [])
-  console.log('PASS zero mirror traffic before click, license, attribution, links and mobile', layout)
+  console.log('PASS zero mirror traffic before click, license, attribution, links and mobile')
   mirror.fault = 'cancel'
   const request = page.waitForRequest(base + names[0])
   await click(download)
@@ -191,6 +202,8 @@ export async function exerciseDownload(page, mirror, dir) {
   await click(download)
   await notice('长度校验失败')
   await state('模型校验失败')
+  await shot('mobile-error')
+  await page.setViewportSize({ width: 1440, height: 920 })
   mirror.fault = 'hash'
   await click(retry)
   await page.waitForFunction(() => document.querySelector('[data-model=bria] progress')?.value > 0)
